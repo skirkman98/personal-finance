@@ -1,0 +1,11 @@
+# This repo is public code only. Household data (tokens, ledgers, bundles) lives in the data folder, never here.
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+.env
+institutions/
+finance-bundle*.json
+finance-bundle*.js
+*.private.json
+*.bak

@@ -1,0 +1,12 @@
+Priority,MatchType,Pattern,Category,Notes
+10,regex,payment thank you|autopay|online payment|epayment|payment - thank,Transfers & Payments,Card payments are not spending
+20,regex,netflix|spotify|hulu|disney ?plus|hbo|apple\.com/bill|icloud|youtube ?premium|audible|patreon|substack|nytimes|gym|fitness|planet fitness,Subscriptions & Memberships,
+30,regex,whole foods|trader joe|kroger|safeway|publix|aldi|wegmans|costco|stop & shop|shoprite|grocery|supermarket|fresh market,Groceries,
+40,regex,airline|delta air|united air|american air|jetblue|southwest|airbnb|hotel|marriott|hilton|hyatt|expedia|booking\.com|vrbo|amtrak|hertz|avis,Travel,
+50,regex,restaurant|cafe|coffee|starbucks|dunkin|mcdonald|chipotle|pizza|doordash|grubhub|uber ?eats|seamless|brew|grill|bistro|diner|tavern|sushi|taco|bakery|cinema|ticketmaster|stubhub,Dining & Entertainment,
+60,regex,\buber\b|lyft|\bmta\b|metro|subway|transit|taxi|parking|shell oil|exxon|chevron|sunoco|e-?zpass|toll|citibike,Transit,
+70,regex,pharmacy|cvs|walgreens|rite aid|doctor|dental|dentist|clinic|hospital|medical|vision|salon|barber|massage|sephora|ulta,Health & Personal Care,
+80,regex,\brent\b|property mgmt|apartment|landlord|mortgage|con ?ed|national grid|utility|comcast|xfinity|verizon|at&t|t-mobile|spectrum|geico|state farm|allstate,Housing & Utilities,
+90,regex,amazon|amzn|target|walmart|best buy|apple store|ikea|home depot|lowe'?s|nordstrom|macy|tj ?maxx|etsy|ebay|nike|zara|uniqlo|old navy,Shopping & Merchandise,
+100,regex,donat|charity|red cross|unicef|gofundme|church|foundation,Charitable Giving & Gifts,
+110,regex,\birs\b|tax payment|dept of revenue,Taxes,
