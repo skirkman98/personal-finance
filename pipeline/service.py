@@ -19,7 +19,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-from . import importer, linking, plaid_api, run, store
+from . import __version__, importer, linking, plaid_api, run, store
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
@@ -189,7 +189,7 @@ class Handler(BaseHTTPRequestHandler):
                 configured = True
             except plaid_api.PlaidError:
                 configured = False
-            return self._send(200, {"token": self.server.token, "configured": configured})
+            return self._send(200, {"token": self.server.token, "configured": configured, "version": __version__})
         if path == "/api/status":
             return self._send(200, {"status": store.read_json(store.path("status.json"), {}) or {},
                                     "refresh": self.server.refresh.state(), "items": linking.local_items()})

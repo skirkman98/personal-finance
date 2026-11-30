@@ -109,3 +109,68 @@ class InstallCommand(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LoadAgentRace(unittest.TestCase):
+    """launchd removes a job asynchronously: loading the new one right after removing the old one used to fail with error 5."""
+
+    def setUp(self):
+        from pipeline import installer
+        self.installer = installer
+        self.real_run, self.real_sleep = installer.subprocess.run, installer.time.sleep
+        installer.time.sleep = lambda s: None
+        os.environ.pop("HOUSEHOLD_NO_LAUNCHD", None)
+        self.calls = []
+
+    def tearDown(self):
+        self.installer.subprocess.run, self.installer.time.sleep = self.real_run, self.real_sleep
+        os.environ["HOUSEHOLD_NO_LAUNCHD"] = "1"
+
+    def fake(self, still_loaded_checks, bootstrap_results):
+        state = {"print": 0, "boot": 0}
+
+        def run(args, **kw):
+            self.calls.append(args[1])
+            class R: pass
+            r = R(); r.stderr = "Bootstrap failed: 5: Input/output error"; r.returncode = 0
+            if args[1] == "print":
+                state["print"] += 1
+                r.returncode = 0 if state["print"] <= still_loaded_checks else 1
+            elif args[1] == "bootstrap":
+                r.returncode = bootstrap_results[min(state["boot"], len(bootstrap_results) - 1)]; state["boot"] += 1
+            return r
+        self.installer.subprocess.run = run
+
+    def test_waits_for_the_old_job_to_disappear_before_loading_the_new_one(self):
+        self.fake(still_loaded_checks=3, bootstrap_results=[0])
+        self.assertTrue(self.installer.load_agent("com.household.service", log=lambda *_: None))
+        self.assertLess(self.calls.index("bootout"), self.calls.index("bootstrap"))
+        self.assertGreaterEqual(self.calls[:self.calls.index("bootstrap")].count("print"), 4)   # polled until it was gone
+
+    def test_a_transient_error_5_is_retried_not_reported(self):
+        self.fake(still_loaded_checks=0, bootstrap_results=[5, 5, 0])
+        msgs = []
+        self.assertTrue(self.installer.load_agent("com.household.service", log=msgs.append))
+        self.assertEqual(self.calls.count("bootstrap"), 3)
+        self.assertEqual(msgs, [])
+
+    def test_if_the_job_got_loaded_despite_the_error_it_counts_as_success_and_is_restarted_onto_the_new_code(self):
+        state = {"p": 0}
+        def run(args, **kw):
+            self.calls.append(args[1])
+            class R: pass
+            r = R(); r.stderr = "Bootstrap failed: 5"; r.returncode = 5 if args[1] == "bootstrap" else 0
+            if args[1] == "print":
+                state["p"] += 1
+                r.returncode = 1 if state["p"] == 1 else 0     # gone after bootout, then present after the failed bootstrap
+            return r
+        self.installer.subprocess.run = run
+        self.assertTrue(self.installer.load_agent("com.household.service", log=lambda *_: None))
+        self.assertIn("kickstart", self.calls)
+
+    def test_a_real_failure_is_reported_after_the_retries(self):
+        self.fake(still_loaded_checks=0, bootstrap_results=[5])
+        # `print` reports not-loaded, bootstrap keeps failing
+        msgs = []
+        self.assertFalse(self.installer.load_agent("com.household.service", log=msgs.append, tries=3))
+        self.assertTrue(msgs and "could not start" in msgs[0])

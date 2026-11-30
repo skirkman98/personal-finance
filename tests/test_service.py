@@ -362,6 +362,17 @@ class NoPlaidHousehold(unittest.TestCase):
         self.assertEqual(res["skipped"], "Plaid is not set up")
         self.assertNotIn("last_success", store.read_json(store.path("status.json")))   # not a success, not a failure
 
+    def test_session_reports_the_running_version(self):
+        from pipeline import __version__
+        srv = service.Server(0, app_dir=tempfile.mkdtemp())
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=10)
+            c.request("GET", "/api/session")
+            self.assertEqual(json.loads(c.getresponse().read())["version"], __version__)
+        finally:
+            srv.shutdown(); srv.server_close()
+
     def test_session_says_plaid_not_configured(self):
         srv = service.Server(0, app_dir=tempfile.mkdtemp())
         threading.Thread(target=srv.serve_forever, daemon=True).start()

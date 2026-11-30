@@ -5,6 +5,7 @@
 
 Environment overrides, used by tests: HOUSEHOLD_APPS_DIR, HOUSEHOLD_APP_HOME, HOUSEHOLD_LAUNCHAGENTS, HOUSEHOLD_NO_LAUNCHD=1.
 """
+import json
 import os
 import plistlib
 import shutil
@@ -13,7 +14,7 @@ import tempfile
 import time
 import urllib.request
 
-from . import schedule, store, update
+from . import __version__, schedule, store, update
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP_NAME = "Personal Finance"
@@ -120,25 +121,53 @@ def _uid():
     return os.getuid()
 
 
-def load_agent(label, log=print):
+def _loaded(label):
+    r = subprocess.run(["launchctl", "print", "gui/%d/%s" % (_uid(), label)], capture_output=True)
+    return r.returncode == 0
+
+
+def load_agent(label, log=print, tries=6):
+    """Replace a background job with the freshly written one. launchd removes a job asynchronously, so wait until the old one
+    is really gone before loading the new one, and retry a transient failure (error 5) instead of reporting it."""
     if os.environ.get("HOUSEHOLD_NO_LAUNCHD"):
-        return
+        return True
     path = os.path.join(schedule.agents_dir(), label + ".plist")
     subprocess.run(["launchctl", "bootout", "gui/%d/%s" % (_uid(), label)], capture_output=True, check=False)
-    r = subprocess.run(["launchctl", "bootstrap", "gui/%d" % _uid(), path], capture_output=True, text=True)
-    if r.returncode != 0:
-        log("could not start %s: %s" % (label, r.stderr.strip()[:120]))
+    for _ in range(40):                      # up to ~10 s for the old job to disappear
+        if not _loaded(label):
+            break
+        time.sleep(0.25)
+    err = ""
+    for attempt in range(tries):
+        r = subprocess.run(["launchctl", "bootstrap", "gui/%d" % _uid(), path], capture_output=True, text=True)
+        if r.returncode == 0:
+            return True
+        err = r.stderr.strip()
+        if _loaded(label):                   # it did get loaded: the error was only the tail of the earlier removal
+            subprocess.run(["launchctl", "kickstart", "-k", "gui/%d/%s" % (_uid(), label)], capture_output=True, check=False)
+            return True
+        time.sleep(1)
+    log("could not start %s: %s" % (label, err[:120]))
+    return False
 
 
-def wait_for_service(seconds=20):
+def service_version(port):
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%s/api/session" % port, timeout=2) as r:
+            return json.loads(r.read()).get("version")
+    except Exception:
+        return None
+
+
+def wait_for_service(seconds=20, expect=None):
+    """Port the service answers on, once it answers (and, if `expect` is given, is running that version); else None."""
     deadline = time.time() + seconds
     while time.time() < deadline:
         port = (store.read_json(store.path("service.json"), {}) or {}).get("port", 8765)
-        try:
-            urllib.request.urlopen("http://127.0.0.1:%s/api/session" % port, timeout=2).read()
+        v = service_version(port)
+        if v is not None and (expect is None or v == expect):
             return port
-        except Exception:
-            time.sleep(0.5)
+        time.sleep(0.5)
     return None
 
 
@@ -154,7 +183,10 @@ def install(open_app=True, log=print):
     load_agent(schedule.SERVICE_LABEL, log)
     load_agent(schedule.REFRESH_LABEL, log)
     if not os.environ.get("HOUSEHOLD_NO_LAUNCHD"):
-        port = wait_for_service()
+        port = wait_for_service(expect=__version__)
+        if port is None and wait_for_service(seconds=2) is not None:   # an older copy is still answering: restart it onto this version
+            subprocess.run(["launchctl", "kickstart", "-k", "gui/%d/%s" % (_uid(), schedule.SERVICE_LABEL)], capture_output=True, check=False)
+            port = wait_for_service(expect=__version__)
         log("The service is running at http://127.0.0.1:%s" % port if port else "The service did not start; open the Personal Finance app to retry.")
     log("Refreshes run at 06:00, 13:00 and 20:00 once Plaid is set up.")
     if open_app and not os.environ.get("HOUSEHOLD_NO_OPEN"):
