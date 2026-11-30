@@ -46,7 +46,7 @@ class InstallCommand(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         home = self.env["HOUSEHOLD_APP_HOME"]
         self.assertEqual(os.path.basename(os.path.realpath(os.path.join(home, "current"))), self.tag)
-        app = os.path.join(self.env["HOUSEHOLD_APPS_DIR"], "Household.app")
+        app = os.path.join(self.env["HOUSEHOLD_APPS_DIR"], "Personal Finance.app")
         self.assertTrue(os.path.exists(os.path.join(app, "Contents", "MacOS", "applet")), "the Dock app was not built")
         self.assertTrue(os.path.exists(os.path.join(app, "Contents", "Resources", "applet.icns")))
         self.assertEqual(oct(os.stat(self.env["HOUSEHOLD_DATA"]).st_mode & 0o777), "0o700")
@@ -73,6 +73,14 @@ class InstallCommand(unittest.TestCase):
         finally:
             proc.terminate(); proc.wait(timeout=10)
 
+    def test_the_earlier_Household_app_is_replaced_by_the_renamed_one(self):
+        old = os.path.join(self.env["HOUSEHOLD_APPS_DIR"], "Household.app")
+        os.makedirs(os.path.join(old, "Contents"))
+        r = self.run_installer()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(old), "the old-named app should be removed")
+        self.assertTrue(os.path.exists(os.path.join(self.env["HOUSEHOLD_APPS_DIR"], "Personal Finance.app", "Contents", "MacOS", "applet")))
+
     def test_running_it_again_is_harmless_and_keeps_data(self):
         self.assertEqual(self.run_installer().returncode, 0)
         marker = os.path.join(self.env["HOUSEHOLD_DATA"], "ledger", "transactions.json")
@@ -85,7 +93,7 @@ class InstallCommand(unittest.TestCase):
         open(os.path.join(self.t, "raw", "releases", "latest.txt"), "w").write("v9.9.9\n")   # announced, but no archive
         r = self.run_installer()
         self.assertNotEqual(r.returncode, 0)
-        self.assertFalse(os.path.exists(os.path.join(self.env["HOUSEHOLD_APPS_DIR"], "Household.app")))
+        self.assertFalse(os.path.exists(os.path.join(self.env["HOUSEHOLD_APPS_DIR"], "Personal Finance.app")))
         self.assertFalse(os.path.exists(os.path.join(self.env["HOUSEHOLD_APP_HOME"], "current")))
 
     def test_uninstall_removes_the_app_but_never_the_data(self):
@@ -94,7 +102,7 @@ class InstallCommand(unittest.TestCase):
         r = subprocess.run(["/usr/bin/python3", "-m", "pipeline", "uninstall"], cwd=os.path.join(self.env["HOUSEHOLD_APP_HOME"], "current"),
                            env=self.env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertFalse(os.path.exists(os.path.join(self.env["HOUSEHOLD_APPS_DIR"], "Household.app")))
+        self.assertFalse(os.path.exists(os.path.join(self.env["HOUSEHOLD_APPS_DIR"], "Personal Finance.app")))
         self.assertFalse(os.path.exists(self.env["HOUSEHOLD_APP_HOME"]))
         self.assertTrue(os.path.exists(marker))
 

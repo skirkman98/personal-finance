@@ -21,7 +21,7 @@ class Installable(unittest.TestCase):
             self.m = json.load(f)
 
     def test_manifest_names_the_app_and_stays_inside_it(self):
-        self.assertEqual((self.m["name"], self.m["display"], self.m["start_url"], self.m["scope"]), ("Household", "standalone", "/", "/"))
+        self.assertEqual((self.m["name"], self.m["display"], self.m["start_url"], self.m["scope"]), ("Personal Finance", "standalone", "/", "/"))
 
     def test_every_manifest_icon_exists_at_its_declared_size(self):
         self.assertGreaterEqual(len(self.m["icons"]), 3)
@@ -35,12 +35,12 @@ class Installable(unittest.TestCase):
                 html = f.read()
             self.assertIn('rel="manifest" href="/manifest.webmanifest"', html, page)
             self.assertIn('rel="apple-touch-icon" href="/icon-180.png"', html, page)
-            self.assertIn('content="Household"', html, page)
+            self.assertIn('content="Personal Finance"', html, page)
 
     def test_home_offers_the_dock_steps_and_the_open_in_safari_button(self):
         with open(os.path.join(APP, "home.html")) as f:
             html = f.read()
-        for needle in ("Put Household in your Dock", "Add to Dock", 'id="b-safari"', "/api/open-in-safari"):
+        for needle in ("Put Personal Finance in your Dock", "Add to Dock", 'id="b-safari"', "/api/open-in-safari"):
             self.assertIn(needle, html)
 
 

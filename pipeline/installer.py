@@ -1,4 +1,4 @@
-"""Install Household on a Mac: the Dock app, the background service and the scheduled refresh. Safe to run again.
+"""Install Personal Finance on a Mac: the Dock app, the background service and the scheduled refresh. Safe to run again.
 
     python3 -m pipeline install        (run from the installed copy: <app home>/current)
     python3 -m pipeline uninstall      removes the app, the agents and the installed code; the data folder is never touched
@@ -16,7 +16,9 @@ import urllib.request
 from . import schedule, store, update
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LAUNCHER = r'''-- Household launcher. Makes sure the local service is running, then opens the app in its own window.
+APP_NAME = "Personal Finance"
+OLD_APP_NAMES = ("Household",)   # earlier name of the Dock app, removed when the renamed one is built
+LAUNCHER = r'''-- Personal Finance launcher. Makes sure the local service is running, then opens the app in its own window.
 on serviceUp(p)
 	try
 		do shell script "curl -fs --max-time 2 http://127.0.0.1:" & p & "/api/session >/dev/null"
@@ -83,8 +85,10 @@ def apps_dir():
 
 
 def build_app(log=print):
-    out = os.path.join(apps_dir(), "Household.app")
+    out = os.path.join(apps_dir(), APP_NAME + ".app")
     os.makedirs(apps_dir(), exist_ok=True)
+    for old in OLD_APP_NAMES:
+        shutil.rmtree(os.path.join(apps_dir(), old + ".app"), ignore_errors=True)
     if os.path.exists(out):
         shutil.rmtree(out)
     with tempfile.TemporaryDirectory() as d:
@@ -103,7 +107,7 @@ def build_app(log=print):
     with open(plist, "rb") as f:
         info = plistlib.load(f)
     info.pop("CFBundleIconName", None)
-    info["CFBundleName"] = "Household"
+    info["CFBundleName"] = APP_NAME
     info["CFBundleIdentifier"] = "com.household.launcher"
     with open(plist, "wb") as f:
         plistlib.dump(info, f)
@@ -139,7 +143,7 @@ def wait_for_service(seconds=20):
 
 
 def install(open_app=True, log=print):
-    log("Household %s" % update.installed_tag() or "")
+    log("Personal Finance %s" % (update.installed_tag() or ""))
     d = store.data_dir()
     os.makedirs(d, mode=0o700, exist_ok=True)
     os.chmod(d, 0o700)
@@ -151,7 +155,7 @@ def install(open_app=True, log=print):
     load_agent(schedule.REFRESH_LABEL, log)
     if not os.environ.get("HOUSEHOLD_NO_LAUNCHD"):
         port = wait_for_service()
-        log("The service is running at http://127.0.0.1:%s" % port if port else "The service did not start; open the Household app to retry.")
+        log("The service is running at http://127.0.0.1:%s" % port if port else "The service did not start; open the Personal Finance app to retry.")
     log("Refreshes run at 06:00, 13:00 and 20:00 once Plaid is set up.")
     if open_app and not os.environ.get("HOUSEHOLD_NO_OPEN"):
         subprocess.run(["open", app], check=False)
@@ -165,9 +169,8 @@ def uninstall(log=print):
         p = os.path.join(schedule.agents_dir(), label + ".plist")
         if os.path.exists(p):
             os.unlink(p)
-    app = os.path.join(apps_dir(), "Household.app")
-    if os.path.exists(app):
-        shutil.rmtree(app)
+    for name in (APP_NAME,) + OLD_APP_NAMES:
+        shutil.rmtree(os.path.join(apps_dir(), name + ".app"), ignore_errors=True)
     shutil.rmtree(update.app_home(), ignore_errors=True)
     log("Removed the app, the background jobs and the installed code. Your data folder was left alone: %s" % store.data_dir())
     return 0

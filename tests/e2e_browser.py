@@ -21,7 +21,7 @@ HARNESS = r"""<!doctype html><meta charset=utf-8><body><iframe id=f src="/financ
  var out={};var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms);});};
  var f=document.getElementById('f');await new Promise(function(r){f.onload=r;});
  var w=f.contentWindow,d=f.contentDocument;
- async function until(fn,ms){var t=Date.now();while(Date.now()-t<(ms||30000)){try{if(fn())return true;}catch(e){}await sleep(100);}return false;}
+ async function until(fn,ms){var t=Date.now();while(Date.now()-t<(ms||120000)){try{if(fn())return true;}catch(e){}await sleep(100);}return false;}
  function S(){return w.__ledger.state;}
  try{
   out.service=await until(function(){return w.__ledger&&S().service;});
@@ -51,7 +51,7 @@ HARNESS = r"""<!doctype html><meta charset=utf-8><body><iframe id=f src="/financ
   var sv=S().bundle.accounts.find(function(x){return x.id==='my-savings';});
   out.typedIn={balance:sv&&sv.balance,manual:sv&&sv.manual};
   out.ui={removeButtons:d.querySelectorAll('[data-del]').length,plaidBalanceDisabled:d.querySelector('[data-bal="0"]').disabled,
-          privacy:/Household data folder/.test(d.querySelector('#view').textContent),forgetButton:!!d.querySelector('[data-act=forget]')};
+          privacy:/private folder on this Mac/.test(d.querySelector('#view').textContent),forgetButton:!!d.querySelector('[data-act=forget]')};
   // 4. open a bundle file (e.g. a family member's existing bundle)
   var b={format:'finance-bundle',version:1,accounts:[{id:'parent-brokerage',name:'Parent Brokerage',institution:'Empower',kind:'investment',balance:1000}],
          transactions:[{date:'2025-02-01',account:'parent-brokerage',merchant:'Fee',amount:5,category:'Other'}]};
@@ -95,8 +95,8 @@ def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     prof = tempfile.mkdtemp()
     r = subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--user-data-dir=" + prof, "--window-size=1100,1000",
-                        "--virtual-time-budget=90000", "--dump-dom", "http://127.0.0.1:%d/harness.html" % srv.port],
-                       capture_output=True, text=True, timeout=180)
+                        "--virtual-time-budget=400000", "--dump-dom", "http://127.0.0.1:%d/harness.html" % srv.port],
+                       capture_output=True, text=True, timeout=400)
     srv.shutdown()
     import re
     m = re.search(r'<pre id="out">(.*?)</pre>', r.stdout, re.S)

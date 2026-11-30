@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Household</title>
+<title>Personal Finance</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-180.png">
-<meta name="apple-mobile-web-app-title" content="Household">
+<meta name="apple-mobile-web-app-title" content="Personal Finance">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b0b0b">
 <script src="/shell.js"></script>
@@ -29,7 +29,7 @@ a.card b{font-size:20px} a.card span{color:var(--ink2)}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}@media (max-width:560px){.grid3{grid-template-columns:1fr}}
 .grid3 h3{margin:0;font-size:13px;color:var(--ink2);font-weight:600}.grid3 div div{font-size:20px;font-weight:600}
 </style></head><body><main>
-<div><h1>Household</h1><p class="sub" id="sub">Loading...</p></div>
+<div><h1>Personal Finance</h1><p class="sub" id="sub">Loading...</p></div>
 
 <section class="panel" id="data" aria-live="polite">
   <div class="muted">Net worth</div><div class="big" id="nw">&nbsp;</div>
@@ -39,15 +39,15 @@ a.card b{font-size:20px} a.card span{color:var(--ink2)}
 </section>
 
 <div class="cards">
-  <a class="card" href="/finance"><b>Personal Finance</b><span>Net worth over time, spending by month and category, cards and due dates, recurring charges, and bringing in bank files.</span></a>
-  <a class="card" href="/retirement"><b>Retirement Cash Flow</b><span>How long the portfolio lasts: spending, Social Security, pension, taxes and withdrawals. Starts from the same account balances.</span></a>
+  <a class="card" href="/finance"><b>Net Worth &amp; Spend</b><span>Net worth over time, spending by month and category, cards and due dates, recurring charges, and bringing in bank files.</span></a>
+  <a class="card" href="/retirement"><b>Retirement Planning</b><span>How long the portfolio lasts: spending, Social Security, pension, taxes and withdrawals. Starts from the same account balances.</span></a>
 </div>
 
-<details class="panel" id="dock"><summary style="cursor:pointer;font-weight:700">Put Household in your Dock (Safari)</summary>
-<p class="muted" style="margin:12px 0 8px">Safari can keep Household as its own app with its own icon, so one click always brings up the same window.</p>
-<ol class="muted" style="margin:0 0 12px;padding-left:20px"><li>Click <b>Open in Safari</b> below.</li><li>In Safari, choose <b>File, then Add to Dock</b>.</li><li>Click <b>Add</b>. Household now sits in your Dock like any other app.</li></ol>
+<details class="panel" id="dock"><summary style="cursor:pointer;font-weight:700">Put Personal Finance in your Dock (Safari)</summary>
+<p class="muted" style="margin:12px 0 8px">Safari can keep Personal Finance as its own app with its own icon, so one click always brings up the same window.</p>
+<ol class="muted" style="margin:0 0 12px;padding-left:20px"><li>Click <b>Open in Safari</b> below.</li><li>In Safari, choose <b>File, then Add to Dock</b>.</li><li>Click <b>Add</b>. Personal Finance now sits in your Dock like any other app.</li></ol>
 <div class="row"><button id="b-safari">Open in Safari</button><span class="muted" id="safari-msg"></span></div>
-<p class="muted" style="margin:12px 0 0">After that, open Household from the Dock icon. This window can be closed.</p></details>
+<p class="muted" style="margin:12px 0 0">After that, open Personal Finance from the Dock icon. This window can be closed.</p></details>
 
 <section class="panel"><b>One set of data</b>
 <p class="muted" style="margin:0">Both apps read the same data from this computer. It comes from the bank files you import (once, for the full history) and, after Plaid is set up, from the refresh button. Nothing is sent anywhere except to Plaid when you refresh.</p></section>
@@ -64,7 +64,7 @@ a.card b{font-size:20px} a.card span{color:var(--ink2)}
     $('#nw').textContent=b?usd.format(assets-owed):'No data yet';
     $('#assets').textContent=b?usd.format(assets):'-';$('#owed').textContent=b?usd.format(owed):'-';$('#naccts').textContent=b?b.accounts.length:'-';
     var last=st.last_success?'Last refreshed '+when(st.last_success)+'. ':'';
-    $('#sub').textContent=b?(last+'Your data lives on this computer.'):'Start by importing your bank files in Personal Finance, or set up Plaid below.';
+    $('#sub').textContent=b?(last+'Your data lives on this computer.'):'Start by importing your bank files in Net Worth & Spend, or set up Plaid below.';
     var h='';
     if(s.configured){
       h+='<button class="primary" id="b-refresh"'+(state.busy?' disabled':'')+'>'+(state.busy?'Refreshing...':'Refresh from Plaid')+'</button><a class="btn" href="/link">Connect a bank</a>';
@@ -75,7 +75,7 @@ a.card b{font-size:20px} a.card span{color:var(--ink2)}
   }
   function load(){
     return H.ready.then(function(s){
-      state.session=s;if(!s){$('#sub').textContent='The Household service is not running. Open the Household app again.';return;}
+      state.session=s;if(!s){$('#sub').textContent='The Personal Finance service is not running. Open the Personal Finance app again.';return;}
       return Promise.all([H.api('GET','/api/bundle').catch(function(){return null;}),H.api('GET','/api/status').catch(function(){return null;})]).then(function(r){
         state.bundle=r[0];state.status=r[1]&&r[1].status;render();
       });

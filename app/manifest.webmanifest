@@ -1,6 +1,6 @@
 {
-  "name": "Household",
-  "short_name": "Household",
+  "name": "Personal Finance",
+  "short_name": "Personal Finance",
   "description": "Personal finance and retirement planning, private on your own Mac.",
   "start_url": "/",
   "scope": "/",

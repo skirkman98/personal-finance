@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Retirement Cash Flow</title>
+<title>Retirement Planning</title>
 <style>
 :root{--bg:#fff;--fg:#1a1a1a;--mute:#555;--grid:#d9d9d9;--bd:#767676;--acc:#0B5CAD;
 --kBlue:#0B5CAD;--onBlue:#fff;--kAmber:#E6A800;--onAmber:#000;--kPurple:#6B3FB5;--onPurple:#fff;--kVerm:#B23B00;--onVerm:#fff;--kPink:#E08BB8;--onPink:#000;--kGray:#6B6B6B;--onGray:#fff;
@@ -91,7 +91,7 @@ td,th{padding:3px 6px}
 }
 </style><link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-180.png">
-<meta name="apple-mobile-web-app-title" content="Household">
+<meta name="apple-mobile-web-app-title" content="Personal Finance">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b0b0b">
 <script src="/shell.js"></script>
@@ -406,15 +406,15 @@ function importJSON(o){
   saveStore();say("Imported "+n+" version"+(n==1?"":"s")+".");
   if(!cur&&Object.keys(store.versions).length){loadVersion(store.def||Object.keys(store.versions).sort()[0]);}else vbar();
  }else if(o&&o.ctl&&o.people&&o.accts){doc=normalizeDoc(o);cur=null;dirty=true;say("Loaded. Save it to keep it.");renderAll();}
- else say("That file is not a Retirement Cash Flow export.");
+ else say("That file is not a Retirement Planning export.");
 }
-/* Inside the Household app the bundle comes from the local service (the same data Personal Finance shows); otherwise pick a file. */
+/* Inside the Personal Finance app the bundle comes from the local service (the same data Net Worth & Spend shows); otherwise pick a file. */
 function fromHousehold(){
  var H=window.__household;
  if(!H)return $("fb").click();
  H.ready.then(function(sess){
   if(!sess)return $("fb").click();
-  H.bundle().then(importBundle,function(e){say("Could not load Household data: "+e.message)});
+  H.bundle().then(importBundle,function(e){say("Could not load your accounts: "+e.message)});
  });
 }
 function importBundle(b){
@@ -480,8 +480,8 @@ function renderResults(){
  var c=doc.ctl,p=pools(doc);
  $("spy").textContent="= "+money(c.spend*12)+" a year, today's dollars"+(c.spendGross?", taxes included":", after tax");
  if(!(p.spendable>0)){
-  $("h1").textContent="Retirement Cash Flow";$("sum").textContent="";
-  $("rA").innerHTML='<div class="empty">Nothing to show yet. Go to <b>Accounts</b> to import a Personal Finance bundle or add accounts, then fill in <b>Household</b>.</div>';$("rB").innerHTML="";return;
+  $("h1").textContent="Retirement Planning";$("sum").textContent="";
+  $("rA").innerHTML='<div class="empty">Nothing to show yet. Go to <b>Accounts</b> to import a finance bundle or add accounts, then fill in <b>Household</b>.</div>';$("rB").innerHTML="";return;
  }
  var inf=c.infRate,res=SC.map(function(s){return run(doc,s[1])}),base=res[3];
  $("h1").textContent=mm(p.total)+" in total, spending "+money(c.spend)+" a month";
@@ -542,12 +542,12 @@ function renderHousehold(){
 function acctTotal(){var el=$("atot");if(!el)return;var s=0;doc.accts.forEach(function(a){if(a.inc)s+=a.bal||0});el.textContent="Included total: "+money(s)+(doc.asOf?" · as of "+doc.asOf:"");}
 function renderAccts(){
  var P=doc.people,own=function(v){return '<option value="0"'+(v===0||v==null?" selected":"")+'>'+esc(P[0].name)+'</option><option value="1"'+(v===1?" selected":"")+'>'+esc(P[1].name)+'</option>'};
- var h='<div class="vbar"><button class="pri" data-a="imp-bundle">Use Household data / import a bundle</button><button data-a="add-acct">Add account</button></div>';
+ var h='<div class="vbar"><button class="pri" data-a="imp-bundle">Use my accounts / import a bundle</button><button data-a="add-acct">Add account</button></div>';
  if(imp){
   h+='<h2>Review import'+(imp.asOf?" (balances as of "+esc(imp.asOf)+")":"")+'</h2><p class="note">Tax type decides how each account is taxed. Uncheck anything that is not retirement money (529s, crypto, an operating account).</p><div class="tw"><table class="acc"><tr><th>Use</th><th>Account</th><th>Type</th><th>Owner</th><th>Balance</th></tr>'+
   imp.rows.map(function(r,i){return '<tr><td><input type="checkbox" data-imp="'+i+'.inc"'+(r.inc?" checked":"")+' aria-label="Include"></td><td>'+esc(r.name)+'<small>'+esc(r.institution)+'</small></td><td><select data-imp="'+i+'.type">'+TYPES.map(function(t){return '<option value="'+t[0]+'"'+(r.type===t[0]?" selected":"")+'>'+t[1]+'</option>'}).join("")+'</select></td><td><select data-imp="'+i+'.owner">'+own(r.owner)+'</select></td><td>'+money(r.bal)+'</td></tr>'}).join("")+'</table></div>'+
   '<div class="vbar" style="margin-top:12px"><button class="pri" data-a="imp-apply">Use as today\'s position</button><button data-a="imp-cancel">Cancel</button></div>';
- }else if(!doc.accts.length)h+='<div class="empty">No accounts yet. Import a Personal Finance bundle, or add them by hand.</div>';
+ }else if(!doc.accts.length)h+='<div class="empty">No accounts yet. Import a finance bundle, or add them by hand.</div>';
  else{
   h+='<div class="tw"><table class="acc"><tr><th>Use</th><th>Account</th><th>Type</th><th>Owner</th><th>Balance</th><th>Cost basis</th><th>Empty by year</th><th></th></tr>'+
   doc.accts.map(function(a,i){var k="accts."+i+".";return '<tr><td><input type="checkbox" data-p="'+k+'inc" data-t="bool"'+(a.inc?" checked":"")+' aria-label="Include"></td>'+
@@ -566,9 +566,9 @@ function renderAccts(){
 function renderHow(){
  $("tab-how").innerHTML=
  '<h1>How to use this app</h1><p class="sum">It shows how long your savings will last, year by year, for the next 40 years. Nothing you type leaves this computer.</p>'+
- '<h3>Before you start, have these handy</h3><ul><li>Your account balances. If you use the Personal Finance app, its bundle file has them already.</li><li>Each person\'s birth year, Social Security amount and start date, and any pension.</li><li>About how much you spend a month.</li></ul>'+
+ '<h3>Before you start, have these handy</h3><ul><li>Your account balances. If you use Net Worth & Spend, its bundle file has them already.</li><li>Each person\'s birth year, Social Security amount and start date, and any pension.</li><li>About how much you spend a month.</li></ul>'+
  '<h3>Step by step</h3><ol>'+
- '<li><b>Accounts tab: load your money.</b> Click <b>Import Personal Finance bundle</b> and choose the file, or click <b>Add account</b> and type them in. Then check each account: its <b>Type</b> (cash, taxable brokerage, traditional IRA or 401(k), Roth IRA, or an inherited IRA) and its <b>Owner</b>. Untick anything that is not retirement money, like a 529 or a checking account you use daily. Click <b>Use as today\'s position</b>.</li>'+
+ '<li><b>Accounts tab: load your money.</b> Click <b>Use my accounts / import a bundle</b> to load your accounts, or choose a bundle file, or click <b>Add account</b> and type them in. Then check each account: its <b>Type</b> (cash, taxable brokerage, traditional IRA or 401(k), Roth IRA, or an inherited IRA) and its <b>Owner</b>. Untick anything that is not retirement money, like a 529 or a checking account you use daily. Click <b>Use as today\'s position</b>.</li>'+
  '<li><b>Household tab: describe the people.</b> Enter names and birth years. For Social Security, enter the monthly amount and how many years from now it starts (0 means it already has). Add a pension if there is one. Each amount has a <b>Pre-tax / After-tax</b> choice: pick whichever number you have. Choose your state.</li>'+
  '<li><b>Results tab: set your spending.</b> Type what you spend a month, and choose whether that number is after tax or already includes taxes. You can also keep some cash untouched as a reserve, and turn inflation and Social Security on or off.</li>'+
  '<li><b>Read the answer.</b> The boxes at the top show how much comes from savings each month and the <b>withdrawal rate</b> once Social Security starts. The chart has seven lines, one for each possible investment return after inflation. A line that touches zero means the money runs out at that point. <b>Never</b> in the table means it lasts the whole 40 years.</li>'+
@@ -613,7 +613,7 @@ function init(){
 }
 if(typeof document!=="undefined"&&document.getElementById("vbar")){
  init();
- /* First open inside Household with nothing loaded yet: start from today's Household data. */
+ /* First open inside Personal Finance with nothing loaded yet: start from today's accounts. */
  if(window.__household)window.__household.ready.then(function(sess){if(sess&&!doc.accts.length)window.__household.bundle().then(importBundle,function(){});});
 }
 </script></body></html>

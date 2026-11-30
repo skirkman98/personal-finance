@@ -10,7 +10,7 @@
   install            set up the Dock app, the background service and the schedule (run from the installed copy)
   uninstall          remove the app and agents (never the data)
   update [--check]   install the newest tagged release
-  browser NAME       how the Household app opens: chrome (default), safari, or browser (your default browser)
+  browser NAME       how the Personal Finance app opens: chrome (default), safari, or browser (your default browser)
   version            show the version
   items              health of each linked bank: errors, re-login needed, consent expiry
   status             show the last refresh result
@@ -105,7 +105,7 @@ def main(argv):
         cfg = store.config()
         cfg["browser"] = argv[2]
         store.write_json(store.path("config.json"), cfg, indent=1)
-        print("The Household app will open in: %s" % argv[2])
+        print("The Personal Finance app will open in: %s" % argv[2])
         return 0
     if cmd == "version":
         print(__version__)
