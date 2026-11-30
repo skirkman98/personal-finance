@@ -1,4 +1,4 @@
-<title>Net Worth &amp; Spend</title>
+<title>Net Worth &amp; Spending</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <meta name="apple-mobile-web-app-title" content="Personal Finance">
@@ -97,7 +97,7 @@ details summary{cursor:pointer;color:var(--link);font-size:12px;width:max-conten
 
 <div class="wrap" id="app">
   <header>
-    <div class="brand"><h1>Net Worth &amp; Spend</h1><div class="status" id="status"></div></div>
+    <div class="brand"><h1>Net Worth &amp; Spending</h1><div class="status" id="status"></div></div>
     <div class="actions" id="actions"></div>
   </header>
   <nav id="nav" role="tablist" aria-label="Sections"></nav>
@@ -555,7 +555,7 @@ function emptyView(){
   if(state.service)return '<section class="panel"><h2>Bring in your finances</h2><p class="muted">Connect your banks through Plaid, then refresh. Everything is stored on this Mac, and the only outside connection is to Plaid when you refresh.</p>'
    +'<div class="row">'+(state.service.configured?'<button class="primary" data-act="goto-link">Connect a bank</button><button data-act="refresh"'+(state.busy?' disabled':'')+'>Refresh from Plaid</button>':'<button class="primary" data-act="goto-setup">Set up Plaid</button>')+'<button data-act="goto-data">Import a bank CSV</button><button data-act="open-bundle">Open a bundle</button></div>'
    +(state.err?'<p class="err">'+esc(state.err)+'</p>':'')+'</section>';
-  return '<section class="panel"><h2>Bring in your finances</h2><p class="muted">Net Worth &amp; Spend shows net worth, spending, card due dates and recurring charges from files on your computer. Nothing is uploaded: the data stays in this app on this device.</p>'
+  return '<section class="panel"><h2>Bring in your finances</h2><p class="muted">Net Worth &amp; Spending shows net worth, spending, card due dates and recurring charges from files on your computer. Nothing is uploaded: the data stays in this app on this device.</p>'
    +'<div class="drop" id="drop"><div><strong>Drop a finance bundle (.json) here</strong></div><div class="row" style="justify-content:center"><button class="primary" data-act="open-bundle">Open bundle</button><button data-act="goto-data">Import a bank CSV</button><button data-act="sample">Try sample data</button></div>'
    +'<div class="muted sm">No bundle yet? Download a CSV of recent transactions from your bank and use Import a bank CSV.</div></div>'
    +(state.err?'<p class="err">'+esc(state.err)+'</p>':'')+'</section>';

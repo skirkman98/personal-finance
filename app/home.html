@@ -39,7 +39,7 @@ a.card b{font-size:20px} a.card span{color:var(--ink2)}
 </section>
 
 <div class="cards">
-  <a class="card" href="/finance"><b>Net Worth &amp; Spend</b><span>Net worth over time, spending by month and category, cards and due dates, recurring charges, and bringing in bank files.</span></a>
+  <a class="card" href="/finance"><b>Net Worth &amp; Spending</b><span>Net worth over time, spending by month and category, cards and due dates, recurring charges, and bringing in bank files.</span></a>
   <a class="card" href="/retirement"><b>Retirement Planning</b><span>How long the portfolio lasts: spending, Social Security, pension, taxes and withdrawals. Starts from the same account balances.</span></a>
 </div>
 
@@ -64,7 +64,7 @@ a.card b{font-size:20px} a.card span{color:var(--ink2)}
     $('#nw').textContent=b?usd.format(assets-owed):'No data yet';
     $('#assets').textContent=b?usd.format(assets):'-';$('#owed').textContent=b?usd.format(owed):'-';$('#naccts').textContent=b?b.accounts.length:'-';
     var last=st.last_success?'Last refreshed '+when(st.last_success)+'. ':'';
-    $('#sub').textContent=b?(last+'Your data lives on this computer.'):'Start by importing your bank files in Net Worth & Spend, or set up Plaid below.';
+    $('#sub').textContent=b?(last+'Your data lives on this computer.'):'Start by importing your bank files in Net Worth & Spending, or set up Plaid below.';
     var h='';
     if(s.configured){
       h+='<button class="primary" id="b-refresh"'+(state.busy?' disabled':'')+'>'+(state.busy?'Refreshing...':'Refresh from Plaid')+'</button><a class="btn" href="/link">Connect a bank</a>';

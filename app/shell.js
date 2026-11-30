@@ -12,7 +12,7 @@
     });
   };
   H.bundle=function(){return H.api('GET','/api/bundle');};
-  var ITEMS=[['/','Home'],['/finance','Net Worth & Spend'],['/retirement','Retirement Planning']];
+  var ITEMS=[['/','Home'],['/finance','Net Worth & Spending'],['/retirement','Retirement Planning']];
   function mount(){
     if(document.getElementById('hh-bar'))return;
     var bar=document.createElement('nav');bar.id='hh-bar';bar.setAttribute('aria-label','Personal Finance');

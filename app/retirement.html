@@ -408,7 +408,7 @@ function importJSON(o){
  }else if(o&&o.ctl&&o.people&&o.accts){doc=normalizeDoc(o);cur=null;dirty=true;say("Loaded. Save it to keep it.");renderAll();}
  else say("That file is not a Retirement Planning export.");
 }
-/* Inside the Personal Finance app the bundle comes from the local service (the same data Net Worth & Spend shows); otherwise pick a file. */
+/* Inside the Personal Finance app the bundle comes from the local service (the same data Net Worth & Spending shows); otherwise pick a file. */
 function fromHousehold(){
  var H=window.__household;
  if(!H)return $("fb").click();
@@ -566,7 +566,7 @@ function renderAccts(){
 function renderHow(){
  $("tab-how").innerHTML=
  '<h1>How to use this app</h1><p class="sum">It shows how long your savings will last, year by year, for the next 40 years. Nothing you type leaves this computer.</p>'+
- '<h3>Before you start, have these handy</h3><ul><li>Your account balances. If you use Net Worth & Spend, its bundle file has them already.</li><li>Each person\'s birth year, Social Security amount and start date, and any pension.</li><li>About how much you spend a month.</li></ul>'+
+ '<h3>Before you start, have these handy</h3><ul><li>Your account balances. If you use Net Worth & Spending, its bundle file has them already.</li><li>Each person\'s birth year, Social Security amount and start date, and any pension.</li><li>About how much you spend a month.</li></ul>'+
  '<h3>Step by step</h3><ol>'+
  '<li><b>Accounts tab: load your money.</b> Click <b>Use my accounts / import a bundle</b> to load your accounts, or choose a bundle file, or click <b>Add account</b> and type them in. Then check each account: its <b>Type</b> (cash, taxable brokerage, traditional IRA or 401(k), Roth IRA, or an inherited IRA) and its <b>Owner</b>. Untick anything that is not retirement money, like a 529 or a checking account you use daily. Click <b>Use as today\'s position</b>.</li>'+
  '<li><b>Household tab: describe the people.</b> Enter names and birth years. For Social Security, enter the monthly amount and how many years from now it starts (0 means it already has). Add a pension if there is one. Each amount has a <b>Pre-tax / After-tax</b> choice: pick whichever number you have. Choose your state.</li>'+
