@@ -12,6 +12,8 @@ Layout:
   exports/finance-bundle.json
   status.json          last refresh result
 """
+import contextlib
+import fcntl
 import json
 import os
 import tempfile
@@ -76,3 +78,25 @@ def lock_down():
             os.chmod(os.path.join(dirpath, d), 0o700)
         for f in filenames:
             os.chmod(os.path.join(dirpath, f), 0o600)
+
+
+class Busy(Exception):
+    """Another process (a scheduled refresh, the service) is already changing this household's data."""
+
+
+@contextlib.contextmanager
+def lock(wait=True):
+    """Cross-process lock: only one thing at a time may change the ledger, so a scheduled refresh and an in-app import
+    can never interleave their writes."""
+    os.makedirs(data_dir(), mode=0o700, exist_ok=True)
+    f = open(path(".lock"), "a+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+    except BlockingIOError:
+        f.close()
+        raise Busy()
+    try:
+        yield
+    finally:
+        fcntl.flock(f, fcntl.LOCK_UN)
+        f.close()

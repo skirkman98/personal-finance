@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Set up Plaid</title>
+<style>
+:root{--bg:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--ring:rgba(11,11,11,.12);--link:#1b64be;--crit:#c92f30;--good:#006c10}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--ring:rgba(255,255,255,.12);--link:#6aabf1;--crit:#eb6263;--good:#53c556}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:560px;margin:0 auto;padding:24px 16px}
+.panel{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
+input,select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--ring);background:var(--bg);color:var(--ink)}
+button{font:inherit;font-weight:600;padding:10px 14px;border-radius:8px;border:0;background:var(--link);color:#fff;cursor:pointer}
+button:disabled{opacity:.5}.muted{color:var(--ink2);font-size:14px}.err{color:var(--crit)}.ok{color:var(--good)}
+</style></head><body><main>
+<h1>Set up Plaid</h1>
+<div class="panel">
+<p class="muted">Plaid is the service that reads your bank balances and transactions. Each household uses its own free Plaid account:
+sign up at dashboard.plaid.com, then copy your <b>client_id</b> and <b>secret</b> from Team Settings &rarr; Keys. They are stored in this Mac's Keychain
+and never leave this computer except to talk to Plaid.</p>
+<label>Client ID<input id="cid" autocomplete="off" spellcheck="false"></label>
+<label>Secret<input id="sec" type="password" autocomplete="off" spellcheck="false"></label>
+<label>Environment<select id="env"><option value="trial">Trial / Production (real banks)</option><option value="sandbox">Sandbox (fake data, for testing)</option></select></label>
+<button id="go">Save and test</button>
+<p id="msg" class="muted"></p>
+</div></main>
+<script>
+(async function(){
+  var msg=document.getElementById('msg'),go=document.getElementById('go');
+  var s=await (await fetch('/api/session')).json(),token=s.token;
+  if(s.configured)msg.textContent='Plaid is already set up on this Mac. Saving again replaces the stored keys.';
+  go.onclick=async function(){
+    msg.className='muted';msg.textContent='Checking with Plaid...';go.disabled=true;
+    var r=await fetch('/api/setup',{method:'POST',headers:{'Content-Type':'application/json','X-Household-Token':token},
+      body:JSON.stringify({client_id:document.getElementById('cid').value,secret:document.getElementById('sec').value,env:document.getElementById('env').value})});
+    var j=await r.json();go.disabled=false;
+    if(r.ok){msg.className='ok';msg.textContent='Saved. Next: connect your banks.';document.getElementById('sec').value='';setTimeout(function(){location.href='/link';},1200);}
+    else{msg.className='err';msg.textContent=(j.error||'Could not save')+(j.code?' ('+j.code+')':'');}
+  };
+})();
+</script></body></html>

@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Connect a bank</title>
+<style>
+:root{--bg:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--ring:rgba(11,11,11,.12);--link:#1b64be;--crit:#c92f30;--good:#006c10}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--ring:rgba(255,255,255,.12);--link:#6aabf1;--crit:#eb6263;--good:#53c556}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:640px;margin:0 auto;padding:24px 16px;display:flex;flex-direction:column;gap:16px}
+.panel{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
+select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--ring);background:var(--bg);color:var(--ink)}
+button{font:inherit;font-weight:600;padding:10px 14px;border-radius:8px;border:0;background:var(--link);color:#fff;cursor:pointer}
+button.alt{background:transparent;color:var(--link);border:1px solid var(--ring);padding:6px 10px}
+.muted{color:var(--ink2);font-size:14px}.err{color:var(--crit)}.ok{color:var(--good)}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--ring)}
+</style></head><body><main>
+<h1>Connect a bank</h1>
+<div class="panel">
+<label>What kind of account?<select id="kind">
+<option value="bank">Bank: checking or savings (transactions)</option>
+<option value="card">Credit card (transactions + APR and due dates)</option>
+<option value="brokerage">Brokerage or retirement (holdings and investment activity)</option></select></label>
+<button id="go">Connect</button>
+<p id="msg" class="muted">Pick the kind first: it decides what Plaid is asked for, so you are never charged for data you don't use.</p>
+</div>
+<div class="panel"><b>Connected</b><table id="items"><tbody></tbody></table>
+<p class="muted">If a bank asks you to log in again, use Re-login next to it.</p></div>
+</main>
+<script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+<script>
+(async function(){
+  var msg=document.getElementById('msg'),token=(await (await fetch('/api/session')).json()).token;
+  var H={'Content-Type':'application/json','X-Household-Token':token};
+  async function post(u,b){var r=await fetch(u,{method:'POST',headers:H,body:JSON.stringify(b)});var j=await r.json();if(!r.ok)throw new Error((j.error||'failed')+(j.code?' ('+j.code+')':''));return j;}
+  function say(t,c){msg.className=c||'muted';msg.textContent=t;}
+  async function list(){
+    var j=await (await fetch('/api/status',{headers:H})).json(),tb=document.querySelector('#items tbody');tb.textContent='';
+    j.items.forEach(function(i){
+      var tr=document.createElement('tr');
+      [i.institution,i.kind,i.accounts+' accounts'].forEach(function(t){var td=document.createElement('td');td.textContent=t;tr.appendChild(td);});
+      var td=document.createElement('td'),b=document.createElement('button');b.className='alt';b.textContent='Re-login';b.onclick=function(){open_(null,i.item_id);};td.appendChild(b);tr.appendChild(td);tb.appendChild(tr);
+    });
+  }
+  async function open_(kind,itemId){
+    try{
+      say('Preparing...');
+      var t=await post('/api/link/token',itemId?{item_id:itemId}:{kind:kind});
+      Plaid.create({token:t.link_token,
+        onSuccess:async function(pub,meta){
+          try{
+            if(!itemId){say('Saving...');var r=await post('/api/link/exchange',{public_token:pub,kind:kind,institution_name:(meta.institution||{}).name||''});say('Connected '+r.institution+' ('+r.accounts+' accounts). Refreshing...','ok');}
+            else say('Logged in again. Refreshing...','ok');
+            await post('/api/refresh',{});await list();say('Done. Connect another, or close this tab.','ok');
+          }catch(e){say(e.message,'err');}
+        },
+        onExit:function(err){if(err)say('Plaid: '+(err.display_message||err.error_message||err.error_code),'err');else say('Closed.');}
+      }).open();
+    }catch(e){say(e.message,'err');}
+  }
+  document.getElementById('go').onclick=function(){open_(document.getElementById('kind').value,null);};
+  list();
+})();
+</script></body></html>
