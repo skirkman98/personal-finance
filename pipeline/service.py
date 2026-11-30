@@ -93,12 +93,16 @@ class Handler(BaseHTTPRequestHandler):
     def _err(self, status, message, **extra):
         self._send(status, dict({"error": message}, **extra))
 
-    def _local_only(self):
+    def _local_only(self, api=True):
+        """Host is always checked. Origin / Sec-Fetch-Site are enforced on /api calls (the only place a hostile web page could
+        do harm); merely loading a page cannot read or change anything, because every API call still needs the token."""
         port = self.server.port
         host = (self.headers.get("Host") or "").lower()
         if host not in ("127.0.0.1:%d" % port, "localhost:%d" % port):
             self._err(400, "bad host")
             return False
+        if not api:
+            return True
         origin = self.headers.get("Origin")
         if origin and origin not in ("http://127.0.0.1:%d" % port, "http://localhost:%d" % port):
             self._err(403, "cross-origin request refused")
@@ -126,9 +130,9 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- routing ----
     def do_GET(self):
-        if not self._local_only():
-            return
         path = urlparse(self.path).path
+        if not self._local_only(api=path.startswith("/api/")):
+            return
         if path.startswith("/api/"):
             if path != "/api/session" and not self._authorized():  # the session endpoint hands out the token
                 return

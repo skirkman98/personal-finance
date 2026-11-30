@@ -127,6 +127,12 @@ class Security(Base):
         self.assertEqual(self.req("POST", "/api/refresh", {}, headers={"Origin": "https://evil.example"})[0], 403)
         self.assertEqual(self.req("GET", "/api/bundle", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
 
+    def test_page_loads_even_when_navigation_is_cross_site_but_api_stays_refused(self):
+        self.assertEqual(self.raw("GET", "/link", headers={"Sec-Fetch-Site": "cross-site"})[0], 200)
+        self.assertEqual(self.raw("GET", "/", headers={"Sec-Fetch-Site": "cross-site"})[0], 200)
+        self.assertEqual(self.raw("GET", "/api/session", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+        self.assertEqual(self.raw("GET", "/link", headers={"Host": "evil.example"})[0], 400)   # host still checked everywhere
+
     def test_same_origin_allowed(self):
         self.assertEqual(self.req("GET", "/api/status", headers={"Origin": "http://127.0.0.1:%d" % self.port})[0], 200)
 
