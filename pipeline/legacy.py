@@ -23,7 +23,7 @@ MANUAL_KIND = {"investments": "investment", "illiquid": "illiquid", "retirement"
 def import_legacy(repo, log=print):
     repo = os.path.expanduser(repo)
     inst_src = os.path.join(repo, "api-connections", "plaid", "institutions")
-    os.makedirs(store.path("institutions"), exist_ok=True)
+    os.makedirs(store.path("institutions"), mode=0o700, exist_ok=True)
     for name in sorted(os.listdir(inst_src)):
         if name.endswith(".json"):
             shutil.copyfile(os.path.join(inst_src, name), store.path("institutions", name))
@@ -62,5 +62,6 @@ def import_legacy(repo, log=print):
     store.write_json(store.path("manual.json"), [
         {"name": m["name"], "institution": m["institution"], "kind": MANUAL_KIND.get(m["bucket"], "investment"),
          "balance": float(m["value"]), "note": m.get("note", "")} for m in manual], indent=1)
+    store.lock_down()
     log("Imported %d transactions (%d active), %d institutions, %d manual accounts -> %s"
         % (len(rows), len(led.active()), len(os.listdir(store.path("institutions"))), len(manual), store.data_dir()))

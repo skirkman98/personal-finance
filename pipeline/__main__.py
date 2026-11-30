@@ -5,6 +5,7 @@
   export             rebuild the bundle from what is already on disk
   ingest FILE        add transactions from a finance bundle (.json) to the ledger
   import-legacy DIR  one-time import from the original ~/Code/personal-finance repo
+  items              health of each linked bank: errors, re-login needed, consent expiry
   status             show the last refresh result
 Data folder: $HOUSEHOLD_DATA or ~/Library/Application Support/Household
 """
@@ -69,6 +70,24 @@ def cmd_ingest(path):
     return 0
 
 
+def cmd_items():
+    creds = plaid_api.credentials()
+    bad = 0
+    for fp, item in store.institutions():
+        try:
+            r = plaid_api.call("/item/get", {"access_token": item["access_token"]}, creds)["item"]
+        except plaid_api.PlaidError as e:
+            print("%-30s ERROR %s" % (item["institution_name"], e.code))
+            bad += 1
+            continue
+        err = r.get("error")
+        bad += bool(err)
+        print("%-30s %-9s %2d accts  billed=%s  consent_expires=%s  %s" % (
+            item["institution_name"][:30], item.get("kind", "?"), len(item["accounts"]), ",".join(r.get("billed_products", [])) or "-",
+            (r.get("consent_expiration_time") or "none")[:10], ("NEEDS ATTENTION: %s" % err["error_code"]) if err else "ok"))
+    return 1 if bad else 0
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "setup":
@@ -89,6 +108,8 @@ def main(argv):
         from .legacy import import_legacy
         import_legacy(argv[2])
         return 0
+    if cmd == "items":
+        return cmd_items()
     if cmd == "status":
         print(json.dumps(store.read_json(store.path("status.json"), {}), indent=1))
         return 0

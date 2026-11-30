@@ -34,12 +34,13 @@ def read_json(p, default=None):
 
 
 def write_json(p, obj, indent=None):
-    """Atomic: a crash mid-write never leaves a half-written ledger."""
-    os.makedirs(os.path.dirname(p), exist_ok=True)
+    """Atomic: a crash mid-write never leaves a half-written ledger. Files are owner-only (they can hold tokens)."""
+    os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(p), suffix=".tmp")
     try:
         with os.fdopen(fd, "w") as f:
             json.dump(obj, f, indent=indent, separators=None if indent else (",", ":"))
+        os.chmod(tmp, 0o600)
         os.replace(tmp, p)
     except BaseException:
         if os.path.exists(tmp):
@@ -62,3 +63,16 @@ def institutions():
             fp = os.path.join(d, name)
             out.append((fp, read_json(fp)))
     return out
+
+
+def lock_down():
+    """Owner-only permissions on the whole data folder (it holds Plaid access tokens and bank data)."""
+    root = data_dir()
+    if not os.path.isdir(root):
+        return
+    os.chmod(root, 0o700)
+    for dirpath, dirnames, filenames in os.walk(root):
+        for d in dirnames:
+            os.chmod(os.path.join(dirpath, d), 0o700)
+        for f in filenames:
+            os.chmod(os.path.join(dirpath, f), 0o600)
