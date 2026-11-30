@@ -1,0 +1,91 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Household</title>
+<script src="/shell.js"></script>
+<style>
+:root{--bg:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--ring:rgba(11,11,11,.10);--link:#1b64be;--wash:#eef5fd;--good:#006c10;--crit:#c92f30;--s1:#257de0;--s3:#00b894;
+ --font:system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--ring:rgba(255,255,255,.10);--link:#6aabf1;--wash:#14202e;--good:#53c556;--crit:#eb6263;--s1:#338ced;--s3:#00a888}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font)}
+main{max-width:880px;margin:0 auto;padding:24px 16px 48px;display:flex;flex-direction:column;gap:16px}
+h1{margin:8px 0 0;font-size:32px;letter-spacing:-.02em}
+.sub{color:var(--ink2);margin:0}
+.panel{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,a.btn{font:inherit;font-weight:600;padding:10px 14px;border-radius:8px;border:1px solid var(--ring);background:var(--surface);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-block}
+button.primary{background:var(--s1);border-color:var(--s1);color:#fff}
+button:disabled{opacity:.55;cursor:default}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+a.card{display:flex;flex-direction:column;gap:6px;padding:20px;border-radius:12px;border:1px solid var(--ring);background:var(--surface);color:var(--ink);text-decoration:none}
+a.card:hover{background:var(--wash)}
+a.card b{font-size:20px} a.card span{color:var(--ink2)}
+.big{font-size:40px;font-weight:600;letter-spacing:-.02em;line-height:1.1}
+.muted{color:var(--ink2);font-size:14px}.err{color:var(--crit)}.ok{color:var(--good)}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}@media (max-width:560px){.grid3{grid-template-columns:1fr}}
+.grid3 h3{margin:0;font-size:13px;color:var(--ink2);font-weight:600}.grid3 div div{font-size:20px;font-weight:600}
+</style></head><body><main>
+<div><h1>Household</h1><p class="sub" id="sub">Loading...</p></div>
+
+<section class="panel" id="data" aria-live="polite">
+  <div class="muted">Net worth</div><div class="big" id="nw">&nbsp;</div>
+  <div class="grid3"><div><h3>Assets</h3><div id="assets">-</div></div><div><h3>Owed</h3><div id="owed">-</div></div><div><h3>Accounts</h3><div id="naccts">-</div></div></div>
+  <div class="row" id="actions"></div>
+  <p class="muted" id="msg"></p>
+</section>
+
+<div class="cards">
+  <a class="card" href="/finance"><b>Personal Finance</b><span>Net worth over time, spending by month and category, cards and due dates, recurring charges, and bringing in bank files.</span></a>
+  <a class="card" href="/retirement"><b>Retirement Cash Flow</b><span>How long the portfolio lasts: spending, Social Security, pension, taxes and withdrawals. Starts from the same account balances.</span></a>
+</div>
+
+<section class="panel"><b>One set of data</b>
+<p class="muted" style="margin:0">Both apps read the same data from this computer. It comes from the bank files you import (once, for the full history) and, after Plaid is set up, from the refresh button. Nothing is sent anywhere except to Plaid when you refresh.</p></section>
+</main>
+<script>
+(function(){
+  var H=window.__household,$=function(s){return document.querySelector(s);};
+  var usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+  var state={busy:false,session:null,bundle:null,status:null};
+  function when(iso){try{return new Date(iso).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});}catch(e){return '';}}
+  function render(){
+    var b=state.bundle,s=state.session||{},st=state.status||{};
+    var assets=0,owed=0;if(b)b.accounts.forEach(function(a){if(a.kind==='credit'||a.kind==='loan')owed+=a.balance;else assets+=a.balance;});
+    $('#nw').textContent=b?usd.format(assets-owed):'No data yet';
+    $('#assets').textContent=b?usd.format(assets):'-';$('#owed').textContent=b?usd.format(owed):'-';$('#naccts').textContent=b?b.accounts.length:'-';
+    var last=st.last_success?'Last refreshed '+when(st.last_success)+'. ':'';
+    $('#sub').textContent=b?(last+'Your data lives on this computer.'):'Start by importing your bank files in Personal Finance, or set up Plaid below.';
+    var h='';
+    if(s.configured){
+      h+='<button class="primary" id="b-refresh"'+(state.busy?' disabled':'')+'>'+(state.busy?'Refreshing...':'Refresh from Plaid')+'</button><a class="btn" href="/link">Connect a bank</a>';
+    }else h+='<a class="btn" href="/setup">Set up Plaid (optional)</a>';
+    h+='<a class="btn" href="/finance#data">Import bank files</a>';
+    $('#actions').innerHTML=h;
+    var rf=$('#b-refresh');if(rf)rf.onclick=refresh;
+  }
+  function load(){
+    return H.ready.then(function(s){
+      state.session=s;if(!s){$('#sub').textContent='The Household service is not running. Open the Household app again.';return;}
+      return Promise.all([H.api('GET','/api/bundle').catch(function(){return null;}),H.api('GET','/api/status').catch(function(){return null;})]).then(function(r){
+        state.bundle=r[0];state.status=r[1]&&r[1].status;render();
+      });
+    });
+  }
+  function say(t,cls){var m=$('#msg');m.className='muted '+(cls||'');m.textContent=t;}
+  var HINT={ITEM_LOGIN_REQUIRED:'needs you to log in again (Connect a bank, then Re-login)',NO_CREDENTIALS:'Plaid is not set up yet',BUSY:'another refresh is running; try again in a minute',NETWORK:'no connection to Plaid'};
+  function refresh(){
+    if(state.busy)return;state.busy=true;render();say('Refreshing from Plaid...');
+    function fin(res){
+      state.busy=false;
+      return load().then(function(){
+        if(res&&res.ok)say('Refreshed.','ok');
+        else say('Some banks did not refresh: '+((res&&res.errors)||[]).map(function(e){return (e.institution&&e.institution!=='-'?e.institution+' ':'')+(HINT[e.code]||e.code);}).join('; ')+'.','err');
+      });
+    }
+    function poll(){return H.api('GET','/api/refresh').then(function(j){
+      if(j.running){say('Refreshing from Plaid... '+(j.log.length?j.log[j.log.length-1]:''));return new Promise(function(r){setTimeout(r,1500);}).then(poll);}
+      return fin(j.result);});}
+    H.api('POST','/api/refresh',{}).then(poll).catch(function(e){state.busy=false;render();say('Refresh failed: '+e.message,'err');});
+  }
+  load();
+})();
+</script></body></html>

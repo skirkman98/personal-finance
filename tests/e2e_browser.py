@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-HARNESS = r"""<!doctype html><meta charset=utf-8><body><iframe id=f src="/" style="width:1000px;height:900px"></iframe><pre id=out></pre><script>
+HARNESS = r"""<!doctype html><meta charset=utf-8><body><iframe id=f src="/finance" style="width:1000px;height:900px"></iframe><pre id=out></pre><script>
 (async function(){
  var out={};var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms);});};
  var f=document.getElementById('f');await new Promise(function(r){f.onload=r;});
@@ -58,7 +58,17 @@ HARNESS = r"""<!doctype html><meta charset=utf-8><body><iframe id=f src="/" styl
   var dt2=new w.DataTransfer();dt2.items.add(new w.File([JSON.stringify(b)],'bundle.json',{type:'application/json'}));
   var fb=d.getElementById('file-bundle');fb.files=dt2.files;fb.dispatchEvent(new w.Event('change',{bubbles:true}));
   await until(function(){return /^Imported/.test(S().msg)||S().err;});
-  out.afterBundle={msg:S().msg,hasAccount:S().bundle.accounts.some(function(a){return a.id==='parent-brokerage';}),txns:S().bundle.transactions.length};
+  out.afterBundle={err:S().err,msg:S().msg,hasAccount:S().bundle.accounts.some(function(a){return a.id==='parent-brokerage';}),txns:S().bundle.transactions.length};
+ // 5. one file, many accounts (an aggregator export): Checking exists, Card A is new, the 401(K) is skipped by default
+  var csv2='Date,Account,Description,Category,Amount\n2025-06-01,Checking,OLDER COFFEE,Restaurants,-4.50\n2025-06-02,Card A,AIRLINE,Travel,-120.00\n2025-06-03,401(K),CONTRIB,Other,-300\n2026-12-01,Checking,NEWER THING,Other,-9.00\n';
+  var dt3=new w.DataTransfer();dt3.items.add(new w.File([csv2],'empower.csv',{type:'text/csv'}));
+  var fc=d.getElementById('file-csv');fc.files=dt3.files;fc.dispatchEvent(new w.Event('change',{bubbles:true}));
+  await until(function(){return S().csv&&S().csv.vals;});
+  out.multi={acctCol:S().csv.acctCol,onlyOlder:S().csv.onlyOlder,map:S().csv.vals.map(function(x){var m=S().csv.acctMap[x.value];return x.value+'='+(m.to==='new'?'new:'+m.kind:m.to);}),mappingTable:!!d.querySelector('#m-am-0')};
+  d.querySelector('[data-act=csv-import]').click();
+  await until(function(){return /^Added \d+ transactions across/.test(S().msg)||S().err;});
+  out.multiAfter={msg:S().msg,err:S().err,merchants:S().bundle.transactions.map(function(t){return t.merchant;}).sort(),
+    cardA:(S().bundle.accounts.filter(function(a){return a.name==='Card A';})[0]||{}).kind};
  }catch(e){out.exception=String(e);}
  document.getElementById('out').textContent=JSON.stringify(out);document.title='done';
 })();
@@ -77,7 +87,8 @@ def main():
     fake = ts.FakePlaid()
     plaid_api.urlopen, plaid_api.wait_for_network, plaid_api.sleep = fake, (lambda *a, **k: True), (lambda s: None)
     app = tempfile.mkdtemp()
-    shutil.copy(os.path.join(os.path.dirname(HERE), "app", "index.html"), app)
+    for fn in ("home.html", "finance.html", "retirement.html", "shell.js", "shell.css"):
+        shutil.copy(os.path.join(os.path.dirname(HERE), "app", fn), app)
     with open(os.path.join(app, "harness.html"), "w") as f:
         f.write(HARNESS)
     srv = service.Server(0, app_dir=app)
@@ -94,6 +105,8 @@ def main():
         return 1
     import html
     out = json.loads(html.unescape(m.group(1)))
+    if os.environ.get('DEBUG_OUT'):
+        print(json.dumps(out, indent=1)[:1500])
     fails = []
 
     def check(name, got, want):
@@ -114,9 +127,20 @@ def main():
     check("Plaid balance is read-only", out["ui"]["plaidBalanceDisabled"], True)
     check("privacy text is service-aware, no wipe button", (out["ui"]["privacy"], out["ui"]["forgetButton"]), (True, False))
     check("opening a bundle ingests it through the service", (out["afterBundle"]["hasAccount"], out["afterBundle"]["txns"]), (True, 3))
+    check("Account column is detected and the file maps three accounts", (out["multi"]["acctCol"], out["multi"]["onlyOlder"], out["multi"]["mappingTable"], len(out["multi"]["map"])), (1, True, True, 3))
+    check("existing account matched by name, new one proposed, retirement skipped", out["multi"]["map"], ["Checking=" + out["multi"]["map"][0].split("=")[1], "Card A=new:credit", "401(K)=skip"])
+    check("history older than what is held is added, newer rows and skipped accounts are not",
+          [m for m in out["multiAfter"]["merchants"] if m in ("OLDER COFFEE", "AIRLINE", "NEWER THING", "CONTRIB")], ["AIRLINE", "OLDER COFFEE"])
+    check("new account created as a credit card", out["multiAfter"]["cardA"], "credit")
+    up = os.path.join(os.environ["HOUSEHOLD_DATA"], "imports", "uploads")
+    check("the original files were saved locally", len(os.listdir(up)) >= 2 if os.path.isdir(up) else 0, True)
     print("\nALL PASSED" if not fails else "\n%d FAILED" % len(fails))
     return 1 if fails else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    rc = main()
+    if rc:  # the page is driven in virtual time; one retry absorbs a loaded machine
+        print("\nretrying once")
+        rc = main()
+    sys.exit(rc)

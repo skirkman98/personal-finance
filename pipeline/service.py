@@ -23,6 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 APP = os.path.join(os.path.dirname(HERE), "app")
 MAX_BODY = 40 * 1024 * 1024
+PAGES = {"/": "home.html", "/finance": "finance.html", "/retirement": "retirement.html"}  # the three screens of the app
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
          ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon"}
 
@@ -141,7 +142,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(os.path.join(WEB, "setup.html"))
         if path == "/link":
             return self._file(os.path.join(WEB, "link.html"), csp_link=True)
-        rel = "index.html" if path in ("/", "") else path.lstrip("/")
+        rel = PAGES.get(path.rstrip("/") or "/", path.lstrip("/"))
         full = os.path.realpath(os.path.join(self.server.app_dir, rel))
         root = os.path.realpath(self.server.app_dir)
         if not (full == root or full.startswith(root + os.sep)) or not os.path.isfile(full):
@@ -206,7 +207,8 @@ class Handler(BaseHTTPRequestHandler):
             started = self.server.refresh.start()
             return self._send(202 if started else 200, dict(self.server.refresh.state(), started=started))
         if path == "/api/import":
-            n = importer.import_transactions(body.get("accounts"), body.get("transactions"), body.get("source", "csv"))
+            n = importer.import_transactions(body.get("accounts"), body.get("transactions"), body.get("source", "csv"),
+                                             only_older=bool(body.get("only_older")), raw=body.get("raw"))
             return self._send(200, n)
         if path == "/api/setup":
             cid, secret = str(body.get("client_id", "")).strip(), str(body.get("secret", "")).strip()

@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Retirement Cash Flow</title>
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--mute:#555;--grid:#d9d9d9;--bd:#767676;--acc:#0B5CAD;
+--kBlue:#0B5CAD;--onBlue:#fff;--kAmber:#E6A800;--onAmber:#000;--kPurple:#6B3FB5;--onPurple:#fff;--kVerm:#B23B00;--onVerm:#fff;--kPink:#E08BB8;--onPink:#000;--kGray:#6B6B6B;--onGray:#fff;
+--l0:#C24A00;--l1:#B37400;--l2:#B5477F;--l3:#444;--l4:#1B8FCB;--l5:#003F8C;--l6:#007A5A}
+@media(prefers-color-scheme:dark){:root{--bg:#161616;--fg:#f0f0f0;--mute:#b4b4b4;--grid:#3a3a3a;--bd:#8a8a8a;--acc:#5AA9FF;
+--kBlue:#5AA9FF;--onBlue:#000;--kAmber:#FFC13B;--onAmber:#000;--kPurple:#B79CFF;--onPurple:#000;--kVerm:#FF8A50;--onVerm:#000;--kPink:#FF9AC8;--onPink:#000;--kGray:#A8A8A8;--onGray:#000;
+--l0:#FF7F3F;--l1:#FFC13B;--l2:#FF8FC0;--l3:#DDDDDD;--l4:#56C8F5;--l5:#8AAEFF;--l6:#3DDC97}}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,system-ui,sans-serif;margin:0;padding:16px}
+.w{max-width:820px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+h2{font-size:16px;margin:28px 0 8px}
+h3{font-size:15px;margin:22px 0 6px}
+.sum{color:var(--mute);font-size:14px;margin:0 0 16px}
+button,select,input{font:inherit;color:var(--fg)}
+button{background:var(--bg);border:2px solid var(--bd);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.pri{background:var(--acc);color:var(--bg);border-color:var(--acc);font-weight:600}
+button.x{padding:2px 9px}
+select,input[type=text],input[type=number]{background:var(--bg);border:2px solid var(--bd);border-radius:8px;padding:7px 9px;min-width:0}
+input:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input:disabled,select:disabled{opacity:.45}
+.vbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;font-size:14px}
+.vbar select{max-width:190px}
+.vbar label{display:inline-flex;gap:6px;align-items:center}
+.vbar input[type=checkbox],.sw input{width:20px;height:20px;accent-color:var(--acc);margin:0}
+.dirty{color:var(--kVerm);font-weight:600}
+.msg{color:var(--mute);font-size:13px;min-height:18px;margin:0 0 6px}
+.toast{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:var(--acc);color:var(--bg);padding:8px 16px;border-radius:20px;font-size:14px;font-weight:600;transition:opacity .5s;z-index:9}
+nav{display:flex;gap:4px;border-bottom:1px solid var(--grid);margin-bottom:16px;overflow-x:auto}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0;padding:8px 14px;font-weight:600;color:var(--mute)}
+nav button[aria-selected=true]{color:var(--fg);border-bottom-color:var(--acc)}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;border:1px solid var(--grid);border-radius:10px;padding:14px;margin-bottom:20px}
+.fld{display:grid;gap:6px;align-content:start}
+.fld label{font-weight:600;font-size:15px}
+.fld small{color:var(--mute);font-size:13px}
+.inp{display:flex;align-items:center;gap:6px}
+.inp span{white-space:nowrap}
+.inp input[type=number]{width:100%;max-width:130px}
+.inp select{padding:6px 8px;max-width:130px}
+.fld>select{padding:7px 9px;max-width:230px}
+.sw{display:flex;gap:10px;align-items:center;cursor:pointer}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.t{border:1px solid var(--grid);border-radius:10px;padding:12px}
+.t b{display:block;font-size:24px}.t span{color:var(--mute);font-size:13px}
+.bar{display:flex;height:34px;border-radius:6px;overflow:hidden}
+.bar div{display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;border-right:3px solid var(--bg)}
+.bar div:last-child{border-right:0}
+.pl{display:grid;gap:6px;font-size:14px;margin:10px 0}
+.pl div{display:flex;gap:8px;align-items:baseline}
+.pl i,.lg i{flex:none;width:14px;height:14px;border-radius:3px;position:relative;top:2px}
+.pl em{font-style:normal;color:var(--mute)}
+.ph{margin:14px 0}
+.ph .hd{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 12px;font-size:14px;margin-bottom:4px}
+.ph .hd span{color:var(--mute)}
+.note{color:var(--mute);font-size:13px;margin:8px 0 0}
+.empty{border:2px dashed var(--grid);border-radius:10px;padding:28px;text-align:center;color:var(--mute)}
+svg{width:100%;height:auto;display:block}
+.lg{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;margin:12px 0 20px}
+.lg span{display:inline-flex;align-items:center;gap:6px}
+.lg svg{width:34px;height:10px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{padding:8px 6px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td small{display:block;color:var(--mute);font-size:12px}
+.acc td,.acc th{text-align:left;padding:5px 4px}
+.acc input[type=text]{width:150px}.acc input[type=number]{width:104px}
+.acc input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.card{border:1px solid var(--grid);border-radius:10px;padding:14px;display:grid;gap:12px;align-content:start}
+.as ul,.as ol{color:var(--fg);font-size:14px;padding-left:20px;margin:6px 0}
+.as li{margin:3px 0}
+.as .tw td,.as .tw th{text-align:left;white-space:normal;padding:5px 8px 5px 0}
+.hide{display:none}
+@page{size:letter portrait;margin:.5in}
+@media print{
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{padding:0;font-size:13px}
+.w{max-width:none;zoom:.84}
+.vbar,nav,.msg,.ctl,.toast{display:none!important}
+.tab:not(#tab-results){display:none!important}
+.p1{break-after:page}.page{break-inside:avoid}.p2 h2:first-child{margin-top:0}
+.tw{overflow:visible}
+svg{max-height:3.4in}
+.lg{margin:4px 0 8px;font-size:12px;gap:4px 14px}.lg svg{max-height:none;width:28px}
+td,th{padding:3px 6px}
+.t,.ph,tr{break-inside:avoid}
+}
+</style><script src="/shell.js"></script>
+</head><body><div class="w">
+<div class="vbar" id="vbar"></div>
+<p class="msg" id="msg"></p>
+<nav role="tablist" id="nav"></nav>
+<div id="tab-how" class="tab as"></div>
+<div id="tab-results" class="tab hide"></div>
+<div id="tab-household" class="tab hide"></div>
+<div id="tab-accts" class="tab hide"></div>
+<div id="tab-assume" class="tab hide as"></div>
+</div>
+<input type="file" id="fv" accept=".json,application/json" class="hide">
+<input type="file" id="fb" accept=".json,application/json" class="hide">
+<script>
+/*CORE-START*/
+var BUILD="2026-11-29.6";
+// ---- Tax law constants. Federal: IRS Rev. Proc. 2025-32 (2026, married filing jointly). Senior deduction: OBBBA, 2025-2028.
+// NY State: 2025 schedule held for all years (2026 lower brackets are about 0.1 pt lower, so this is a little conservative).
+// NYC: resident rates. Checked Nov 2026 against IRS, NY Tax Dept and published summaries.
+var FED={std:32200,add65:1650,
+ br:[[24800,.10],[100800,.12],[211400,.22],[403550,.24],[512450,.32],[768700,.35],[1e15,.37]],
+ l0:98900,l15:613700,niit:250000,ss1:32000,ss2:44000,senior:6000,seniorFrom:150000,seniorLast:2028};
+var NY={std:16050,excl:20000,br:[[17150,.04],[23600,.045],[27900,.0525],[161550,.055],[323200,.06],[2155350,.0685],[5e6,.0965],[25e6,.103],[1e15,.109]]};
+// NJ: statutory rate schedule (N.J.S.A. 54A:2-1, married filing jointly), $1,000 exemptions (+$1,000 each 65+), Social Security exempt,
+// pension/IRA exclusion for age 62+ (NJ Division of Taxation): full if income <= $100K, 50% to $125K, 25% to $150K, none above.
+// Cap is $100K when both spouses are 62+; $75K is assumed when only one is (conservative). Nothing is indexed. Property-tax deduction ignored.
+var NJ={br:[[20000,.014],[50000,.0175],[70000,.0245],[80000,.035],[150000,.05525],[500000,.0637],[1e6,.0897],[1e15,.1075]],ex:1000,ex65:1000,cap2:100000,cap1:75000,t1:100000,t2:125000,t3:150000,minAge:62};
+var NYC={br:[[21600,.03078],[45000,.03762],[90000,.03819],[1e15,.03876]]};
+// IRS Uniform Lifetime Table (2022 on), ages 72..120
+var UNI=[27.4,26.5,25.5,24.6,23.7,22.9,22.0,21.1,20.2,19.4,18.5,17.7,16.8,16.0,15.2,14.4,13.7,12.9,12.2,11.5,10.8,10.1,9.5,8.9,8.4,7.8,7.3,6.8,6.4,6.0,5.6,5.2,4.9,4.6,4.3,4.1,3.9,3.7,3.5,3.4,3.3,3.1,3.0,2.9,2.8,2.7,2.5,2.3,2.0];
+var TYPES=[["cash","Cash"],["taxable","Taxable brokerage"],["trad","Traditional IRA / 401(k)"],["roth","Roth IRA"],["itrad","Inherited traditional IRA"],["iroth","Inherited Roth IRA"]];
+var SC=[["-3%",-.03],["-2%",-.02],["-1%",-.01],["0%",0],["1%",.01],["2%",.02],["3%",.03]];
+var HORIZON=40;
+
+function blankDoc(){return {asOf:"",
+ ctl:{spend:10000,floor:0,infOn:true,infRate:3,ssOn:true,target:22,state:"NJ",nyc:false,spendGross:0},
+ people:[{name:"Person 1",birth:1956,ssMo:0,ssNet:0,ssStart:0,pen:0,penNet:0,penCola:0,penEx:false},
+         {name:"Person 2",birth:1956,ssMo:0,ssNet:0,ssStart:0,pen:0,penNet:0,penCola:0,penEx:false}],
+ accts:[]};}
+function normalizeDoc(d){var c=d.ctl;delete c.netRate;if(c.spendGross==null)c.spendGross=0;(d.people||[]).forEach(function(q){if(q.ssNet==null)q.ssNet=0;if(q.penNet==null)q.penNet=0;});if(!c.state){c.state=c.ny?"NY":"none";}delete c.ny;if(c.state!=="NY")c.nyc=false;return d;}
+function yearOf(doc){return doc.asOf?+String(doc.asOf).slice(0,4):new Date().getFullYear();}
+function rmdAge(birth){return birth<=1950?72:birth<=1959?73:75;}
+function btax(x,br,idx){var t=0,lo=0;for(var i=0;i<br.length;i++){var hi=br[i][0]*idx;if(x>lo)t+=(Math.min(x,hi)-lo)*br[i][1];lo=hi;if(x<=hi)break;}return t;}
+
+// One year of tax. c: {Y,f,pen:[a,b],penEx:[bool,bool],ss,ira:[a,b],gain,age:[a,b],ny,nyc}. f = inflation index for federal brackets.
+function taxYear(c){
+ var pen=c.pen[0]+c.pen[1],ira=c.ira[0]+c.ira[1],ord=pen+ira,ssG=c.ss,gain=c.gain,f=c.f;
+ var prov=ord+gain+.5*ssG,tss=0;
+ if(ssG>0){
+  if(prov>FED.ss2)tss=Math.min(.85*ssG,.85*(prov-FED.ss2)+Math.min(.5*ssG,.5*(FED.ss2-FED.ss1)));
+  else if(prov>FED.ss1)tss=Math.min(.5*ssG,.5*(prov-FED.ss1));
+ }
+ var agi=ord+tss+gain;
+ var n65=(c.age[0]>=65?1:0)+(c.age[1]>=65?1:0);
+ var sen=c.Y<=FED.seniorLast?Math.max(0,FED.senior*n65-.06*Math.max(0,agi-FED.seniorFrom)):0;
+ var ded=FED.std*f+FED.add65*f*n65+sen;
+ var ti=Math.max(0,agi-ded),lt=Math.min(gain,ti),oti=ti-lt;
+ var fed=btax(oti,FED.br,f);
+ var z=FED.l0*f,m=FED.l15*f;
+ var a0=Math.max(0,Math.min(oti+lt,z)-oti),a15=Math.max(0,Math.min(oti+lt,m)-Math.max(oti,z)),a20=Math.max(0,oti+lt-Math.max(oti,m));
+ fed+=a15*.15+a20*.20;
+ var niit=.038*Math.min(gain,Math.max(0,agi-FED.niit)),ny=0,city=0,nj=0;
+ if(c.state==="NJ"){
+  var gi=ord+gain,q=0,el=0;
+  for(var j=0;j<2;j++)if(c.age[j]>=NJ.minAge){el++;q+=c.pen[j]+c.ira[j];}
+  var cap=el===2?NJ.cap2:el===1?NJ.cap1:0,pct=gi<=NJ.t1?1:gi<=NJ.t2?.5:gi<=NJ.t3?.25:0;
+  var ex2=Math.min(cap,q)*pct,exm=NJ.ex*2+NJ.ex65*((c.age[0]>=65?1:0)+(c.age[1]>=65?1:0));
+  nj=btax(Math.max(0,gi-ex2-exm),NJ.br,1);
+ }
+ if(c.state==="NY"){
+  var sub=0,ex=0;
+  for(var i=0;i<2;i++){
+   if(c.penEx[i])sub+=c.pen[i];
+   if(c.age[i]>=60)ex+=Math.min(NY.excl,(c.penEx[i]?0:c.pen[i])+c.ira[i]);
+  }
+  var nti=Math.max(0,agi-tss-sub-ex-NY.std);
+  ny=btax(nti,NY.br,1);if(c.nyc)city=btax(nti,NYC.br,1);
+ }
+ return {fed:fed,niit:niit,ny:ny,city:city,nj:nj,total:fed+niit+ny+city+nj,agi:agi,oti:oti,tss:tss};
+}
+
+// Converts after-tax pension / Social Security entries to pre-tax with the model's own tax rules (no rate to enter).
+// Each stream is grossed up in the year it starts, on top of the household's other pension and Social Security income
+// (before any portfolio withdrawals), so that gross - tax caused by the stream = the amount entered. Returns monthly amounts.
+function grossUp(doc){
+ var c=doc.ctl,P=doc.people,Y0=yearOf(doc),st=c.state||(c.ny?"NY":"none"),S=[];
+ for(var i=0;i<2;i++){
+  if(P[i].pen>0)S.push({k:"pen",i:i,net:!!P[i].penNet,v:P[i].pen*12,start:0});
+  if(c.ssOn&&P[i].ssMo>0)S.push({k:"ss",i:i,net:!!P[i].ssNet,v:P[i].ssMo*12,start:P[i].ssStart||0});
+ }
+ S.forEach(function(q){q.g=q.v;});
+ function T(act,skip){
+  var pen=[0,0],ss=0;
+  act.forEach(function(q){if(q===skip)return;if(q.k==="pen")pen[q.i]+=q.g;else ss+=q.g;});
+  return taxYear({Y:Y0,f:1,pen:pen,penEx:[!!P[0].penEx,!!P[1].penEx],ss:ss,ira:[0,0],gain:0,age:[Y0-P[0].birth,Y0-P[1].birth],state:st,nyc:!!c.nyc}).total;
+ }
+ for(var it=0;it<60;it++)S.forEach(function(q){
+  if(!q.net)return;
+  var act=S.filter(function(x){return x.start<=q.start;});
+  q.g=.5*q.g+.5*(q.v+T(act,null)-T(act,q));
+ });
+ var out={ss:[P[0].ssMo,P[1].ssMo],pen:[P[0].pen,P[1].pen]};
+ S.forEach(function(q){out[q.k][q.i]=q.g/12;});
+ return out;
+}
+
+// Pools from a doc. Balances in dollars.
+function pools(doc){
+ var Y0=yearOf(doc),p={cash:0,T:0,B:0,tr:[0,0],R:0,it:[],ir:[]};
+ doc.accts.forEach(function(a){
+  if(!a.inc||!(a.bal>0))return;
+  var o=a.owner===1?1:0;
+  if(a.type==="cash")p.cash+=a.bal;
+  else if(a.type==="taxable"){p.T+=a.bal;p.B+=(a.basis==null?a.bal:Math.min(Math.max(0,a.basis),a.bal));}
+  else if(a.type==="trad")p.tr[o]+=a.bal;
+  else if(a.type==="roth")p.R+=a.bal;
+  else if(a.type==="itrad")p.it.push({b:a.bal,o:o,dl:a.deadline||Y0+9});
+  else if(a.type==="iroth")p.ir.push({b:a.bal,dl:a.deadline||Y0+9});
+ });
+ p.total=p.cash+p.T+p.tr[0]+p.tr[1]+p.R+p.it.reduce(function(s,x){return s+x.b},0)+p.ir.reduce(function(s,x){return s+x.b},0);
+ p.reserve=Math.min(p.cash,Math.max(0,doc.ctl.floor));
+ p.spendable=p.total-p.reserve;
+ return p;
+}
+
+// Run one return scenario. r = real annual return. mode "ordered" (default) or "prorata".
+function run(doc,r,mode){
+ var c=doc.ctl,inf=c.infOn?c.infRate/100:0,g=c.infOn?r+inf:r,Y0=yearOf(doc),P=doc.people;
+ var GU=grossUp(doc);
+ var p=pools(doc),cash=p.cash-p.reserve,T=p.T,B=p.B,tr=p.tr.slice(),R=p.R,it=p.it.map(function(x){return {b:x.b,o:x.o,dl:x.dl}}),ir=p.ir.map(function(x){return {b:x.b,dl:x.dl}});
+ function tot(){return cash+T+tr[0]+tr[1]+R+it.reduce(function(s,x){return s+x.b},0)+ir.reduce(function(s,x){return s+x.b},0)}
+ var yr=[tot()],rec=[],out=null;
+ for(var y=1;y<=HORIZON;y++){
+  var Y=Y0+y-1,f=c.infOn?Math.pow(1+inf,y-1):1,sp=c.spend*12*f;
+  var pen=[0,0],ss=[0,0],age=[0,0],penEx=[false,false];
+  for(var i=0;i<2;i++){
+   age[i]=Y-P[i].birth;penEx[i]=!!P[i].penEx;
+   pen[i]=GU.pen[i]*12*Math.pow(1+(P[i].penCola||0)/100,y-1);
+   ss[i]=(c.ssOn&&y>P[i].ssStart)?GU.ss[i]*12*f:0;
+  }
+  var pens=pen[0]+pen[1],ssT=ss[0]+ss[1];
+  // forced withdrawals
+  var fira=[0,0],froth=0;
+  for(var o=0;o<2;o++){
+   if(age[o]>=rmdAge(P[o].birth)&&tr[o]>0){var dv=UNI[Math.min(Math.max(age[o],72),120)-72];var rm=Math.min(tr[o],tr[o]/dv);tr[o]-=rm;fira[o]+=rm;}
+  }
+  it.forEach(function(x){if(x.b<=0)return;var k=x.dl<=Y?x.b:x.b/(x.dl-Y+1);x.b-=k;fira[x.o]+=k;});
+  ir.forEach(function(x){if(x.b<=0)return;if(x.dl<=Y){froth+=x.b;x.b=0;}});
+  var forcedGross0=fira[0]+fira[1]+froth;
+  // Level the traditional balance over the years the money should last, so low brackets are used every year, not just early ones.
+  var trA0=tr[0]+tr[1],lev=0;
+  if(mode!=="prorata"&&trA0>0){
+   var avail=cash+T+trA0+R+it.reduce(function(q,x){return q+x.b},0),yl=Math.min(HORIZON-y+1,Math.max(1,avail/Math.max(1,sp-pens-ssT)));
+   lev=Math.min(trA0,trA0/yl);
+   for(var o2=0;o2<2;o2++){var q2=trA0>0?lev*tr[o2]/trA0:0;tr[o2]-=q2;fira[o2]+=q2;}
+  }
+  var forcedGross=forcedGross0+lev;
+  var gf=T>0?Math.max(0,(T-B)/T):0,trA=tr[0]+tr[1];
+  function ctx(ira,gain){return {Y:Y,f:f,pen:pen,penEx:penEx,ss:ssT,ira:ira,gain:gain,age:age,state:c.state||(c.ny?"NY":"none"),nyc:c.nyc};}
+  function split(x){var s=trA>0?tr[0]/trA:0.5;return [x*s,x*(1-s)];}
+  function iraWith(x){var s=split(x);return [fira[0]+s[0],fira[1]+s[1]];}
+  // Ordered mode: cash first, then each dollar comes from whichever of traditional (kept within the target bracket) or taxable costs less tax. Roth last.
+  var cap=FED.br[c.target==12?1:2][0]*f,curve=null;
+  function costOf(tb,tx){return taxYear(ctx(iraWith(tb),tx*gf));}
+  function buildCurve(){
+   var bound=Math.min(trA+T+R,2*sp+50000),d=Math.max(250,bound/200),tb=0,tx=0,tq=0,ro=0,dc=0,ch=[{d:0,tb:0,tx:0,tr:0,ro:0}];
+   while(dc<bound-1e-6){
+    var base=costOf(tb+tq,tx).total,tl=trA-tb-tq,xl=T-tx,sT=Math.min(d,tl),sX=Math.min(d,xl),cA=null,cB=null,step;
+    if(sT>0)cA=costOf(tb+tq+sT,tx);
+    if(sX>0)cB=costOf(tb+tq,tx+sX);
+    var okA=cA&&cA.oti<=cap+1e-6;
+    if(okA&&(!cB||(cA.total-base)/sT<=(cB.total-base)/sX+1e-9)){tb+=sT;step=sT;}
+    else if(cB){tx+=sX;step=sX;}
+    else if(sT>0){tq+=sT;step=sT;}
+    else{step=Math.min(d,R-ro);if(step<=0)break;ro+=step;}
+    dc+=step;ch.push({d:dc,tb:tb,tx:tx,tr:tq,ro:ro});
+   }
+   return ch;
+  }
+  function alloc(D){
+   var a={cash:0,tb:0,tx:0,tr:0,ro:0},rem=D;
+   a.cash=Math.min(cash,rem);rem-=a.cash;
+   if(mode==="prorata"){
+    var tt=T+trA+R;if(tt>0&&rem>0){var q=Math.min(1,rem/tt);a.tx=T*q;a.tr=trA*q;a.ro=R*q;}
+   }else if(rem>0){
+    if(!curve)curve=buildCurve();
+    var n=curve.length-1,lo=0;
+    if(rem>=curve[n].d){var z=curve[n];a.tb=z.tb;a.tx=z.tx;a.tr=z.tr;a.ro=z.ro;}
+    else{var hi=n;while(hi-lo>1){var md=(lo+hi)>>1;if(curve[md].d<=rem)lo=md;else hi=md;}
+     var u=curve[lo],v=curve[lo+1],w=(rem-u.d)/(v.d-u.d);
+     a.tb=u.tb+(v.tb-u.tb)*w;a.tx=u.tx+(v.tx-u.tx)*w;a.tr=u.tr+(v.tr-u.tr)*w;a.ro=u.ro+(v.ro-u.ro)*w;}
+   }
+   return a;
+  }
+  function evalD(D){
+   var a=alloc(D),t=taxYear(ctx(iraWith(a.tb+a.tr),a.tx*gf));
+   return {a:a,t:t,net:pens+ssT+forcedGross+a.cash+a.tb+a.tr+a.tx+a.ro-(c.spendGross?0:t.total)};
+  }
+  var Dmax=cash+trA+T+R,e=evalD(0),short=false;
+  if(mode!=="prorata"){if(!curve)curve=buildCurve();Dmax=cash+curve[curve.length-1].d;}
+  if(e.net>=sp){var sur=e.net-sp;T+=sur;B+=sur;}
+  else{
+   var eh=evalD(Dmax);
+   if(eh.net<sp){short=true;e=eh;out=(y-1)+Math.max(0,Math.min(1,eh.net/sp));}
+   else{var lo2=0,hi2=Dmax;for(var k2=0;k2<45;k2++){var m2=(lo2+hi2)/2;if(evalD(m2).net>=sp)hi2=m2;else lo2=m2;}e=evalD(hi2);}
+  }
+  var a=e.a,trTot=tr[0]+tr[1];
+  if(trTot>0){var s0=tr[0]/trTot;tr[0]-=(a.tb+a.tr)*s0;tr[1]-=(a.tb+a.tr)*(1-s0);}
+  if(T>0&&a.tx>0){B*=Math.max(0,(T-a.tx)/T);T-=a.tx;}
+  cash-=a.cash;R-=a.ro;
+  rec.push({y:y,Y:Y,f:f,sp:sp,pen:pens,pen0:pen[0],pen1:pen[1],ss0:ss[0],ss1:ss[1],tax:e.t.total,forced:forcedGross0,lev:lev,gross:Math.max(0,sp+(c.spendGross?0:e.t.total)-pens-ssT),Rb:R,Tb:T,trb:tr[0]+tr[1],ib:it.reduce(function(q,x){return q+x.b},0),cb:cash});
+  if(short){cash=0;T=0;B=0;tr=[0,0];R=0;it.forEach(function(x){x.b=0});ir.forEach(function(x){x.b=0});for(var z=y;z<=HORIZON;z++)yr.push(0);break;}
+  cash*=1+inf;T*=1+g;tr[0]*=1+g;tr[1]*=1+g;R*=1+g;it.forEach(function(x){x.b*=1+g});ir.forEach(function(x){x.b*=1+g});
+  yr.push(tot());
+ }
+ return {yr:yr,out:out,rec:rec,spendable:p.spendable};
+}
+
+// Bundle import. Accounts only.
+function mapAccount(a,taxMap){
+ var m=taxMap&&taxMap[a.id],n=(a.name||"")+" "+(a.institution||"");
+ var type="taxable",inc=true;
+ if(a.kind==="cash")type="cash";
+ else if(a.kind==="retirement")type=/inherit|benef/i.test(n)?(/roth/i.test(n)?"iroth":"itrad"):/roth/i.test(n)?"roth":"trad";
+ else if(a.kind==="investment")type="taxable";
+ else inc=false;
+ if(/529/.test(n))inc=false;
+ if(m&&m.type)type=m.type;
+ return {id:a.id,name:a.name||a.id,institution:a.institution||"",kind:a.kind,bal:a.balance,type:type,owner:m&&m.owner!=null?m.owner:0,inc:m&&m.inc!=null?m.inc:inc};
+}
+function readBundle(b){
+ if(!b||typeof b!=="object"||b.format!=="finance-bundle"||!Array.isArray(b.accounts))return {ok:false,error:'That file is not a finance bundle (format must be "finance-bundle").'};
+ var rows=[];
+ b.accounts.forEach(function(a){if(a&&a.id&&typeof a.balance==="number"&&a.balance>=0&&["cash","investment","retirement","illiquid","credit","loan"].indexOf(a.kind)>=0)rows.push(a);});
+ if(!rows.length)return {ok:false,error:"No accounts found in that bundle."};
+ return {ok:true,accounts:rows,asOf:b.generated_at||""};
+}
+/*CORE-END*/
+
+// ---------------- app ----------------
+var KEY="rcf.v1",store={schema:1,versions:{},def:null,taxMap:{},lastBuild:null},doc=blankDoc(),cur=null,dirty=false,tab="results",imp=null,saving=false,confirmDel=false;
+function $(id){return document.getElementById(id)}
+function clone(o){return JSON.parse(JSON.stringify(o))}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function money(v){return "$"+Math.round(v).toLocaleString("en-US")}
+function mm(v){return "$"+(v/1e6).toFixed(2)+"M"}
+function loadStore(){try{var s=localStorage.getItem(KEY);if(s){var o=JSON.parse(s);if(o&&o.schema===1){store=o;store.versions=store.versions||{};store.taxMap=store.taxMap||{};}}}catch(e){}}
+function saveStore(){try{localStorage.setItem(KEY,JSON.stringify(store));return true}catch(e){return false}}
+function say(t){$("msg").textContent=t||""}
+function setPath(o,p,v){var k=p.split(".");for(var i=0;i<k.length-1;i++)o=o[k[i]];o[k[k.length-1]]=v}
+
+// version bar
+function vbar(){
+ var names=Object.keys(store.versions).sort();
+ var h='<select id="ver" aria-label="Saved version"><option value="">'+(names.length?"(unsaved / new)":"(no saved versions)")+'</option>'+names.map(function(n){return '<option'+(n===cur?" selected":"")+' value="'+esc(n)+'">'+esc(n)+'</option>'}).join("")+'</select>';
+ if(saving)h+='<input type="text" id="vn" placeholder="Version name" maxlength="40"><button class="pri" data-a="saveas-ok">OK</button><button data-a="saveas-no">Cancel</button>';
+ else if(confirmDel)h+='<span>Delete "'+esc(cur)+'"?</span><button data-a="del-yes">Yes, delete</button><button data-a="del-no">No</button>';
+ else{
+  h+='<button class="pri" data-a="save">Save</button><button data-a="saveas">Save as…</button>';
+  if(cur)h+='<button data-a="del">Delete</button>';
+  h+='<label><input type="checkbox" id="def"'+(cur&&store.def===cur?" checked":"")+(cur?"":" disabled")+'> Open on launch</label>';
+  h+='<button data-a="export">Export</button><button data-a="import">Import</button>';
+ }
+ if(dirty)h+='<span class="dirty">Unsaved</span>';
+ $("vbar").innerHTML=h;
+}
+function markDirty(){if(!dirty){dirty=true;vbar();}}
+function loadVersion(n){if(!store.versions[n])return;doc=normalizeDoc(clone(store.versions[n]));cur=n;dirty=false;confirmDel=false;saving=false;renderAll();}
+function doSave(name){
+ name=(name||"").trim();if(!name)return say("Give the version a name.");
+ store.versions[name]=clone(doc);cur=name;if(!saveStore())say("Could not save in this browser. Use Export to keep a copy.");else say('Saved "'+name+'".');
+ dirty=false;saving=false;vbar();
+}
+function download(name,obj){
+ var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,1)],{type:"application/json"}));a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500);
+}
+document.addEventListener("click",function(e){
+ var b=e.target.closest("[data-a]");if(!b)return;var a=b.getAttribute("data-a");
+ if(a==="save"){if(cur)doSave(cur);else{saving=true;vbar();var v=$("vn");if(v)v.focus();}}
+ else if(a==="saveas"){saving=true;vbar();$("vn").focus();}
+ else if(a==="saveas-ok")doSave($("vn").value);
+ else if(a==="saveas-no"){saving=false;vbar();}
+ else if(a==="del"){confirmDel=true;vbar();}
+ else if(a==="del-no"){confirmDel=false;vbar();}
+ else if(a==="del-yes"){delete store.versions[cur];if(store.def===cur)store.def=null;saveStore();say('Deleted "'+cur+'".');cur=null;confirmDel=false;vbar();}
+ else if(a==="export"){download("retirement-cash-flow-"+new Date().toISOString().slice(0,10)+".json",{type:"rcf-store",schema:1,versions:store.versions,def:store.def,taxMap:store.taxMap,current:doc});say("Exported all saved versions (and the current screen).");}
+ else if(a==="import")$("fv").click();
+ else if(a==="imp-bundle")fromHousehold();
+ else if(a==="add-acct"){doc.accts.push({id:"manual-"+Date.now(),name:"",owner:0,type:"taxable",bal:0,basis:null,deadline:null,inc:true});markDirty();renderTab("accts");}
+ else if(a.indexOf("rm-")===0){doc.accts.splice(+a.slice(3),1);markDirty();renderTab("accts");refresh();}
+ else if(a==="imp-apply")applyImport();
+ else if(a==="imp-cancel"){imp=null;renderTab("accts");}
+ else if(a.indexOf("tab-")===0){tab=a.slice(4);showTab();}
+});
+document.addEventListener("change",function(e){
+ var t=e.target;
+ if(t.id==="ver"){if(t.value)loadVersion(t.value);else{doc=blankDoc();cur=null;dirty=false;renderAll();}}
+ else if(t.id==="def"){store.def=t.checked?cur:null;saveStore();say(t.checked?'"'+cur+'" will open on launch.':"No default version.");}
+ else if(t.id==="fv")readFile(t,importJSON);
+ else if(t.id==="fb")readFile(t,importBundle);
+ else if(t.hasAttribute("data-imp")){var m=t.getAttribute("data-imp").split(".");var row=imp.rows[+m[0]];row[m[1]]=m[1]==="inc"?t.checked:m[1]==="owner"?+t.value:t.value;}
+ else if(t.getAttribute("data-p")==="type"){}
+});
+function readFile(inp,fn){var f=inp.files&&inp.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{fn(JSON.parse(r.result))}catch(e){say("Could not read that file: not valid JSON.")}inp.value=""};r.readAsText(f);}
+function importJSON(o){
+ if(o&&o.type==="rcf-store"&&o.versions){
+  var n=0;Object.keys(o.versions).forEach(function(k){var nm=k;while(store.versions[nm]&&JSON.stringify(store.versions[nm])!==JSON.stringify(o.versions[k]))nm+=" (imported)";store.versions[nm]=o.versions[k];n++;});
+  if(o.taxMap)Object.keys(o.taxMap).forEach(function(k){if(!store.taxMap[k])store.taxMap[k]=o.taxMap[k]});
+  if(!store.def&&o.def&&store.versions[o.def])store.def=o.def;
+  saveStore();say("Imported "+n+" version"+(n==1?"":"s")+".");
+  if(!cur&&Object.keys(store.versions).length){loadVersion(store.def||Object.keys(store.versions).sort()[0]);}else vbar();
+ }else if(o&&o.ctl&&o.people&&o.accts){doc=normalizeDoc(o);cur=null;dirty=true;say("Loaded. Save it to keep it.");renderAll();}
+ else say("That file is not a Retirement Cash Flow export.");
+}
+/* Inside the Household app the bundle comes from the local service (the same data Personal Finance shows); otherwise pick a file. */
+function fromHousehold(){
+ var H=window.__household;
+ if(!H)return $("fb").click();
+ H.ready.then(function(sess){
+  if(!sess)return $("fb").click();
+  H.bundle().then(importBundle,function(e){say("Could not load Household data: "+e.message)});
+ });
+}
+function importBundle(b){
+ var v=readBundle(b);if(!v.ok)return say(v.error);
+ imp={asOf:v.asOf,rows:v.accounts.map(function(a){return mapAccount(a,store.taxMap)})};tab="accts";showTab();say("Check the tax type for each account, then use it as today's position.");
+}
+function applyImport(){
+ var keep=doc.accts.filter(function(a){return String(a.id).indexOf("manual-")===0&&!a.inc});
+ doc.accts=imp.rows.map(function(r){var old=doc.accts.filter(function(a){return a.id===r.id})[0]||{};
+  store.taxMap[r.id]={type:r.type,owner:r.owner,inc:r.inc};
+  return {id:r.id,name:r.name,owner:r.owner,type:r.type,bal:r.bal,basis:old.basis==null?null:old.basis,deadline:old.deadline==null?null:old.deadline,inc:r.inc};
+ }).concat(keep);
+ if(imp.asOf)doc.asOf=imp.asOf;saveStore();imp=null;markDirty();say("Loaded today's position"+(doc.asOf?" as of "+doc.asOf:"")+". Save it as a version.");renderTab("accts");refresh();
+}
+
+// binding
+document.addEventListener("input",function(e){
+ var t=e.target,p=t.getAttribute&&t.getAttribute("data-p");if(!p)return;
+ var ty=t.getAttribute("data-t"),v;
+ if(ty==="bool")v=t.checked;else if(ty==="str")v=t.value;else if(ty==="numn")v=t.value===""?null:parseFloat(t.value);else v=parseFloat(t.value)||0;
+ setPath(doc,p,v);markDirty();refresh();
+});
+document.addEventListener("change",function(e){
+ var t=e.target,p=t.getAttribute&&t.getAttribute("data-p");if(!p||t.tagName!=="SELECT")return;
+ setPath(doc,p,t.getAttribute("data-t")==="str"?t.value:+t.value);markDirty();if(/\.type$/.test(p))renderTab("accts");else if(p==="ctl.state")renderTab("household");refresh();
+});
+function num(p,v,o){o=o||{};return '<input type="number" inputmode="'+(o.dec?"decimal":"numeric")+'" data-p="'+p+'" data-t="'+(o.n?"numn":"num")+'" value="'+(v==null?"":v)+'"'+(o.min!=null?' min="'+o.min+'"':"")+(o.step?' step="'+o.step+'"':"")+(o.dis?" disabled":"")+(o.aria?' aria-label="'+o.aria+'"':"")+'>';}
+function taxSel(p,v,labels){labels=labels||['Pre-tax','After-tax'];return '<select data-p="'+p+'" data-t="num" aria-label="Tax basis"><option value="0"'+(v?'':' selected')+'>'+labels[0]+'</option><option value="1"'+(v?' selected':'')+'>'+labels[1]+'</option></select>';}
+function chk(p,v,label){return '<label class="sw"><input type="checkbox" data-p="'+p+'" data-t="bool"'+(v?" checked":"")+'> '+label+'</label>';}
+
+// tabs
+function renderNav(){
+ var T=[["how","How to use"],["results","Results"],["household","Household"],["accts","Accounts"],["assume","Assumptions"]];
+ $("nav").innerHTML=T.map(function(t){return '<button role="tab" data-a="tab-'+t[0]+'" aria-selected="'+(tab===t[0])+'">'+t[1]+'</button>'}).join("");
+}
+function showTab(){["how","results","household","accts","assume"].forEach(function(t){$("tab-"+t).classList.toggle("hide",t!==tab)});renderNav();renderTab(tab);}
+function renderTab(t){
+ if(t==="how")renderHow();else if(t==="results")renderResultsShell();else if(t==="household")renderHousehold(),hints();else if(t==="accts")renderAccts();else renderAssume();
+ if(t==="results")refresh();
+}
+function renderAll(){vbar();showTab();}
+function hints(){var G=grossUp(doc);doc.people.forEach(function(q,i){var a=$("hs"+i),b=$("hp"+i);if(a)a.textContent=q.ssNet&&q.ssMo>0?"= "+money(G.ss[i])+" a month before tax":"";if(b)b.textContent=q.penNet&&q.pen>0?"= "+money(G.pen[i])+" a month before tax":"";});}
+var rt=null;
+function refresh(){if(tab==="household")return hints();if(tab==="accts")return acctTotal();clearTimeout(rt);rt=setTimeout(function(){if(tab==="results")renderResults();else if(tab==="assume")renderAssume();},120);}
+
+function renderResultsShell(){
+ var c=doc.ctl;
+ $("tab-results").innerHTML='<div class="page p1"><h1 id="h1"></h1><p class="sum" id="sum"></p>'+
+ '<section class="ctl" aria-label="Controls">'+
+ '<div class="fld"><label>Monthly spending</label><div class="inp"><span>$</span>'+num("ctl.spend",c.spend,{min:0,step:500,aria:"Monthly spending"})+'<span>/ month</span></div>'+taxSel("ctl.spendGross",c.spendGross,["Spending is after tax","Spending includes taxes"])+'<small id="spy"></small></div>'+
+ '<div class="fld"><label>Cash reserve kept untouched</label><div class="inp"><span>$</span>'+num("ctl.floor",c.floor,{min:0,step:5000})+'</div><small>Cash above this is spent first.</small></div>'+
+ '<div class="fld">'+chk("ctl.infOn",c.infOn,"Include inflation")+'<div class="inp">'+num("ctl.infRate",c.infRate,{min:0,dec:1,step:.5,aria:"Inflation percent per year"})+'<span>% per year</span></div></div>'+
+ '<div class="fld">'+chk("ctl.ssOn",c.ssOn,"Include Social Security")+'<small>Amounts and start years are on the Household tab.</small></div></section>'+
+ '<div id="rA"></div></div><div class="page p2"><div id="rB"></div></div>';
+}
+function phaseList(){
+ var P=doc.people,out=[["Now",1,"Now"]],m={};
+ if(doc.ctl.ssOn)P.forEach(function(p,i){if(p.ssMo>0&&p.ssStart>0)(m[p.ssStart]=m[p.ssStart]||[]).push(p.name||("Person "+(i+1)))});
+ Object.keys(m).map(Number).sort(function(a,b){return a-b}).slice(0,3).forEach(function(y){out.push(["Year "+y+": "+m[y].join(" and ")+"'s Social Security starts",y+1,"year "+y+", when "+m[y].join(" and ")+"'s Social Security starts"]);});
+ return out;
+}
+function renderResults(){
+ var c=doc.ctl,p=pools(doc);
+ $("spy").textContent="= "+money(c.spend*12)+" a year, today's dollars"+(c.spendGross?", taxes included":", after tax");
+ if(!(p.spendable>0)){
+  $("h1").textContent="Retirement Cash Flow";$("sum").textContent="";
+  $("rA").innerHTML='<div class="empty">Nothing to show yet. Go to <b>Accounts</b> to import a Personal Finance bundle or add accounts, then fill in <b>Household</b>.</div>';$("rB").innerHTML="";return;
+ }
+ var inf=c.infRate,res=SC.map(function(s){return run(doc,s[1])}),base=res[3];
+ $("h1").textContent=mm(p.total)+" in total, spending "+money(c.spend)+" a month";
+ $("sum").textContent="Spending "+money(c.spend)+"/mo ("+money(c.spend*12)+"/yr) · Inflation "+(c.infOn?"on at "+inf+"%":"off")+" · Social Security "+(c.ssOn?"on":"off")+(doc.asOf?" · Balances as of "+doc.asOf:"");
+ var ph=phaseList(),rate=function(y){var r=base.rec[y-1];return r?r.gross/r.f/p.spendable*100:null};
+ var tiles=[[money(c.spend)+"/mo","spending today, "+money(c.spend*12)+" a year"],
+  [money(base.rec[0].gross/12)+"/mo","from the portfolio now, incl. tax, after pension and Social Security"]];
+ ph.slice(1,3).forEach(function(x){var r=rate(x[1]);if(r!=null)tiles.push([r.toFixed(1)+"%","withdrawal rate in "+x[2]+" (incl. tax)"]);});
+ if(tiles.length<4){var r1=rate(1);tiles.push([r1.toFixed(1)+"%","withdrawal rate now (incl. tax)"]);}
+ var sub='<p class="note">Withdrawal rates use the 0% real return case: that year\'s gross draw (spending plus tax, minus pension and Social Security) in today\'s dollars, over today\'s '+mm(p.spendable)+' of spendable money (excludes the '+money(p.reserve)+' cash reserve).</p>';
+ var src=[["Pension","Amber",function(r){return r.pen}],["Social Security","Blue",function(r){return r.ss0+r.ss1}],["From the portfolio, incl. tax","Verm",function(r){return r.gross}]];
+ var phH=ph.map(function(x){var r=base.rec[x[1]-1];if(!r)return "";var v=src.map(function(s){return s[2](r)}),den=Math.max(v.reduce(function(a,b){return a+b},0),1);
+  return '<div class="ph"><div class="hd"><b>'+esc(x[0])+'</b><span>spending '+money(r.sp)+' · portfolio draw '+money(r.gross)+' · taxes '+money(r.tax)+'</span></div><div class="bar">'+v.map(function(z,j){var w=z/den*100;return z>0?'<div style="width:'+w+'%;background:var(--k'+src[j][1]+');color:var(--on'+src[j][1]+')">'+(w>=12?money(z):"")+'</div>':""}).join("")+'</div></div>'}).join("");
+ var lgS='<div class="pl">'+src.map(function(s){return '<div><i style="background:var(--k'+s[1]+')"></i><span>'+s[0]+'</span></div>'}).join("")+'</div>';
+ var chartH=chart(res,p);
+ var bal=[["taxable","Taxable brokerage","Blue"],["trad","Traditional IRA / 401(k)","Amber"],["itrad","Inherited traditional IRA","Verm"],["roth","Roth IRA","Pink"],["iroth","Inherited Roth IRA","Purple"],["cash","Cash","Gray"]];
+ var sums={};doc.accts.forEach(function(a){if(a.inc&&a.bal>0)sums[a.type]=(sums[a.type]||0)+a.bal});
+ var parts=bal.filter(function(b){return sums[b[0]]>0});
+ var barH='<div class="bar" role="img" aria-label="Split of the total by account type">'+parts.map(function(b){var w=sums[b[0]]/p.total*100;return '<div style="width:'+w+'%;background:var(--k'+b[2]+');color:var(--on'+b[2]+')">'+(w>=12?w.toFixed(0)+"%":"")+'</div>'}).join("")+'</div><div class="pl">'+parts.map(function(b){return '<div><i style="background:var(--k'+b[2]+')"></i><span><b>'+b[1]+' '+money(sums[b[0]])+'</b></span></div>'}).join("")+'</div>';
+ $("rA").innerHTML='<div class="tiles">'+tiles.slice(0,4).map(function(t){return '<div class="t"><b>'+t[0]+'</b><span>'+t[1]+'</span></div>'}).join("")+'</div>'+sub+
+  '<h2>How the '+money(c.spend)+' a month is funded</h2>'+lgS+phH+
+  '<h2>What they have</h2>'+barH;
+ $("rB").innerHTML='<h2>Portfolio balance over time ('+(c.infOn?"future dollars":"fixed dollars")+(p.reserve>0?"; excludes the "+money(p.reserve)+" cash reserve":"")+')</h2>'+chartH+'<p class="note">See the Assumptions tab for how taxes and withdrawals work.</p>';
+}
+var DASH=["","9 5","2 5","","9 5","2 5",""];
+function chart(res,p){
+ var c=doc.ctl,inf=c.infRate/100,Y=HORIZON,maxv=Math.max.apply(null,res.map(function(r){return Math.max.apply(null,r.yr)}));
+ var nice=[.25,.5,1,2,5,10,20,50,100,200,500].map(function(x){return x*1e6}),step=nice.filter(function(s){return maxv/s<=6})[0]||nice[nice.length-1],MAX=Math.max(step,Math.ceil(maxv/step)*step);
+ var fm=function(v){var s=v/1e6;return s===0?"$0":"$"+(Number.isInteger(s)?s:s.toFixed(2).replace(/0$/,""))+"M"},fk=function(v){return v<=0?"$0":v>=1e7?"$"+(v/1e6).toFixed(1)+"M":mm(v)};
+ var L=70,Rr=615,Tp=16,B=320,x=function(y){return L+(Rr-L)*y/Y},yy=function(v){return B-(B-Tp)*v/MAX};
+ var h="",rows="",lg="";
+ for(var v=0;v<=MAX+1;v+=step)h+='<line x1="'+L+'" x2="'+Rr+'" y1="'+yy(v)+'" y2="'+yy(v)+'" stroke="var(--grid)"/><text x="'+(L-10)+'" y="'+(yy(v)+6)+'" text-anchor="end" font-size="17" fill="var(--mute)">'+fm(v)+'</text>';
+ for(var y=0;y<=Y;y+=10)h+='<text x="'+x(y)+'" y="'+(B+28)+'" text-anchor="middle" font-size="17" fill="var(--mute)">Yr '+y+'</text>';
+ SC.forEach(function(s,j){
+  var r=res[j],col="var(--l"+j+")";
+  h+='<polyline fill="none" stroke="'+col+'" stroke-width="3.5" stroke-linejoin="round" '+(DASH[j]?'stroke-dasharray="'+DASH[j]+'"':"")+' points="'+r.yr.map(function(v,y){return x(y)+","+yy(v)}).join(" ")+'"/>';
+  if(r.out!=null&&r.out<=Y)h+='<circle cx="'+x(r.out)+'" cy="'+yy(0)+'" r="5.5" fill="var(--bg)" stroke="'+col+'" stroke-width="3"/>';
+  lg+='<span><svg viewBox="0 0 34 10" aria-hidden="true"><line x1="0" x2="34" y1="5" y2="5" stroke="'+col+'" stroke-width="3.5" '+(DASH[j]?'stroke-dasharray="'+DASH[j]+'"':"")+'/></svg>'+s[0]+' real'+(c.infOn?" ("+((s[1]+inf)*100).toFixed(1)+"% nominal)":"")+'</span>';
+  rows+='<tr><td>'+s[0]+(c.infOn?'<small>'+((s[1]+inf)*100).toFixed(1)+'% nominal</small>':"")+'</td><td>'+(r.out==null?"Never":r.out.toFixed(1)+" yrs")+'</td><td>'+fk(r.yr[10])+'</td><td>'+fk(r.yr[25])+'</td><td>'+fk(r.yr[40])+'</td></tr>';
+ });
+ return '<svg viewBox="0 0 640 380" role="img" aria-label="Portfolio balance over 40 years under seven return scenarios">'+h+'</svg><div class="lg">'+lg+'</div><div class="tw"><table><tr><th>Real return</th><th>Runs out</th><th>Yr 10</th><th>Yr 25</th><th>Yr 40</th></tr>'+rows+'</table></div>';
+}
+
+function renderHousehold(){
+ var P=doc.people,c=doc.ctl;
+ function person(i){var q=P[i],k="people."+i+".";return '<div class="card"><div class="fld"><label>Name</label><input type="text" data-p="'+k+'name" data-t="str" value="'+esc(q.name)+'"></div>'+
+  '<div class="fld"><label>Birth year</label><div class="inp">'+num(k+"birth",q.birth,{min:1900,step:1})+'</div></div>'+
+  '<div class="fld"><label>Social Security per month, today\'s dollars</label><div class="inp"><span>$</span>'+num(k+"ssMo",q.ssMo,{min:0,step:100})+taxSel(k+"ssNet",q.ssNet)+'</div><small id="hs'+i+'"></small></div>'+
+  '<div class="fld"><label>Social Security starts in</label><div class="inp">'+num(k+"ssStart",q.ssStart,{min:0,step:1})+'<span>years from now</span></div><small>0 means it has started.</small></div>'+
+  '<div class="fld"><label>Pension per month</label><div class="inp"><span>$</span>'+num(k+"pen",q.pen,{min:0,step:100})+taxSel(k+"penNet",q.penNet)+'</div><small id="hp'+i+'"></small></div>'+
+  '<div class="fld"><label>Pension raise per year</label><div class="inp">'+num(k+"penCola",q.penCola,{min:0,dec:1,step:.5})+'<span>%</span></div></div>'+
+  (c.state==="NY"?chk(k+"penEx",q.penEx,"Government pension (tax-free in New York)"):"")+'</div>';}
+ $("tab-household").innerHTML='<div class="two">'+person(0)+person(1)+'</div>'+
+  '<h2>Tax setup</h2><section class="ctl"><div class="fld"><label>Filing status</label><small>Married filing jointly.</small></div>'+
+  '<div class="fld"><label for="st">State income tax</label><select id="st" data-p="ctl.state" data-t="str"><option value="NJ"'+(c.state==="NJ"?" selected":"")+'>New Jersey</option><option value="NY"'+(c.state==="NY"?" selected":"")+'>New York</option><option value="none"'+(c.state==="none"?" selected":"")+'>None</option></select>'+(c.state==="NY"?chk("ctl.nyc",c.nyc,"Lives in New York City"):"")+'</div>'+
+  '<div class="fld"><label for="tg">Highest tax bracket for IRA withdrawals</label><select id="tg" data-p="ctl.target" data-t="num"><option value="12"'+(c.target==12?" selected":"")+'>12%</option><option value="22"'+(c.target==22?" selected":"")+'>22%</option></select><small>Each year the model takes IRA money only up to the top of this bracket, and uses the taxable account for the rest. Required withdrawals can go above it.</small></div></section>';
+}
+function acctTotal(){var el=$("atot");if(!el)return;var s=0;doc.accts.forEach(function(a){if(a.inc)s+=a.bal||0});el.textContent="Included total: "+money(s)+(doc.asOf?" · as of "+doc.asOf:"");}
+function renderAccts(){
+ var P=doc.people,own=function(v){return '<option value="0"'+(v===0||v==null?" selected":"")+'>'+esc(P[0].name)+'</option><option value="1"'+(v===1?" selected":"")+'>'+esc(P[1].name)+'</option>'};
+ var h='<div class="vbar"><button class="pri" data-a="imp-bundle">Use Household data / import a bundle</button><button data-a="add-acct">Add account</button></div>';
+ if(imp){
+  h+='<h2>Review import'+(imp.asOf?" (balances as of "+esc(imp.asOf)+")":"")+'</h2><p class="note">Tax type decides how each account is taxed. Uncheck anything that is not retirement money (529s, crypto, an operating account).</p><div class="tw"><table class="acc"><tr><th>Use</th><th>Account</th><th>Type</th><th>Owner</th><th>Balance</th></tr>'+
+  imp.rows.map(function(r,i){return '<tr><td><input type="checkbox" data-imp="'+i+'.inc"'+(r.inc?" checked":"")+' aria-label="Include"></td><td>'+esc(r.name)+'<small>'+esc(r.institution)+'</small></td><td><select data-imp="'+i+'.type">'+TYPES.map(function(t){return '<option value="'+t[0]+'"'+(r.type===t[0]?" selected":"")+'>'+t[1]+'</option>'}).join("")+'</select></td><td><select data-imp="'+i+'.owner">'+own(r.owner)+'</select></td><td>'+money(r.bal)+'</td></tr>'}).join("")+'</table></div>'+
+  '<div class="vbar" style="margin-top:12px"><button class="pri" data-a="imp-apply">Use as today\'s position</button><button data-a="imp-cancel">Cancel</button></div>';
+ }else if(!doc.accts.length)h+='<div class="empty">No accounts yet. Import a Personal Finance bundle, or add them by hand.</div>';
+ else{
+  h+='<div class="tw"><table class="acc"><tr><th>Use</th><th>Account</th><th>Type</th><th>Owner</th><th>Balance</th><th>Cost basis</th><th>Empty by year</th><th></th></tr>'+
+  doc.accts.map(function(a,i){var k="accts."+i+".";return '<tr><td><input type="checkbox" data-p="'+k+'inc" data-t="bool"'+(a.inc?" checked":"")+' aria-label="Include"></td>'+
+   '<td><input type="text" data-p="'+k+'name" data-t="str" value="'+esc(a.name)+'" aria-label="Name"></td>'+
+   '<td><select data-p="'+k+'type" data-t="str">'+TYPES.map(function(t){return '<option value="'+t[0]+'"'+(a.type===t[0]?" selected":"")+'>'+t[1]+'</option>'}).join("")+'</select></td>'+
+   '<td><select data-p="'+k+'owner" data-t="num">'+own(a.owner)+'</select></td>'+
+   '<td>'+num(k+"bal",a.bal,{min:0,step:1000,aria:"Balance"})+'</td>'+
+   '<td>'+num(k+"basis",a.basis,{n:1,min:0,step:1000,dis:a.type!=="taxable",aria:"Cost basis"})+'</td>'+
+   '<td>'+num(k+"deadline",a.deadline,{n:1,step:1,dis:a.type!=="itrad"&&a.type!=="iroth",aria:"Empty by year"})+'</td>'+
+   '<td><button class="x" data-a="rm-'+i+'" aria-label="Remove account">×</button></td></tr>'}).join("")+'</table></div>'+
+  '<p class="note" id="atot"></p><p class="note">Cost basis: blank means the whole balance is treated as gain (more tax). Empty by year: blank means 10 years from the balance date.</p>';
+ }
+ $("tab-accts").innerHTML=h;acctTotal();
+}
+
+function renderHow(){
+ $("tab-how").innerHTML=
+ '<h1>How to use this app</h1><p class="sum">It shows how long your savings will last, year by year, for the next 40 years. Nothing you type leaves this computer.</p>'+
+ '<h3>Before you start, have these handy</h3><ul><li>Your account balances. If you use the Personal Finance app, its bundle file has them already.</li><li>Each person\'s birth year, Social Security amount and start date, and any pension.</li><li>About how much you spend a month.</li></ul>'+
+ '<h3>Step by step</h3><ol>'+
+ '<li><b>Accounts tab: load your money.</b> Click <b>Import Personal Finance bundle</b> and choose the file, or click <b>Add account</b> and type them in. Then check each account: its <b>Type</b> (cash, taxable brokerage, traditional IRA or 401(k), Roth IRA, or an inherited IRA) and its <b>Owner</b>. Untick anything that is not retirement money, like a 529 or a checking account you use daily. Click <b>Use as today\'s position</b>.</li>'+
+ '<li><b>Household tab: describe the people.</b> Enter names and birth years. For Social Security, enter the monthly amount and how many years from now it starts (0 means it already has). Add a pension if there is one. Each amount has a <b>Pre-tax / After-tax</b> choice: pick whichever number you have. Choose your state.</li>'+
+ '<li><b>Results tab: set your spending.</b> Type what you spend a month, and choose whether that number is after tax or already includes taxes. You can also keep some cash untouched as a reserve, and turn inflation and Social Security on or off.</li>'+
+ '<li><b>Read the answer.</b> The boxes at the top show how much comes from savings each month and the <b>withdrawal rate</b> once Social Security starts. The chart has seven lines, one for each possible investment return after inflation. A line that touches zero means the money runs out at that point. <b>Never</b> in the table means it lasts the whole 40 years.</li>'+
+ '<li><b>Save it.</b> At the very top, click <b>Save as…</b>, type a name like "Base plan", and click OK. Tick <b>Open on launch</b> so the app opens to this plan every time.</li>'+
+ '<li><b>Try what-ifs.</b> Change spending, Social Security start dates or the inflation number and watch the results move. Click <b>Save as…</b> again to keep each version under its own name, and switch between them with the box at the top left.</li>'+
+ '<li><b>Back it up.</b> Click <b>Export</b> now and then. It saves all your versions to a file. Your versions live in this browser, so clearing the browser\'s site data would erase them. <b>Import</b> brings a file back.</li></ol>'+
+ '<h3>Words used here</h3><ul><li><b>Withdrawal rate:</b> the share of your savings you take out in a year, including tax. Lower is safer.</li><li><b>Real return:</b> investment growth after inflation. The lines run from losing 3% a year to gaining 3% a year.</li><li><b>Runs out:</b> the year the savings reach zero.</li><li><b>RMD:</b> a withdrawal the government requires from traditional IRAs starting around age 73 or 75.</li></ul>'+
+ '<h3>Good to know</h3><ul><li>The <b>Assumptions</b> tab lists exactly how taxes and withdrawals are worked out.</li><li>The app updates itself when you open it with internet. A small "Updated" note appears once.</li><li>This is a planning estimate, not tax or investment advice.</li></ul>';
+}
+function renderAssume(){
+ var c=doc.ctl,inf=c.infOn?c.infRate+"%":"off",P=doc.people;
+ var y0=yearOf(doc);
+ var rm=P.map(function(q){return (q.name||"?")+" at "+rmdAge(q.birth)}).join(", ");
+ var th=[["Federal ordinary","10% to $24.8K · 12% to $100.8K · 22% to $211.4K · 24% to $403.6K · 32% to $512.5K · 35% to $768.7K · 37% above"],
+  ["Standard deduction","$32,200, plus $1,650 for each person 65+"],
+  ["Senior deduction","$6,000 for each person 65+ through 2028, phased out above $150K income"],
+  ["Capital gains","0% to $98.9K of taxable income · 15% to $613.7K · 20% above"],
+  ["Investment income tax","3.8% on gains above $250K income"],
+  ["Social Security","50% taxable above $32K, up to 85% above $44K"],
+  c.state==="NJ"?["New Jersey","1.4% to 10.75%. Social Security is exempt. Age 62+ pension and IRA income is excluded: up to $100K ($75K if only one spouse is 62+) when income is $100K or less, half to $125K, a quarter to $150K, none above. $1,000 exemption each, +$1,000 each 65+. Gains are taxed as ordinary income."]:c.state==="NY"?["New York State","4% to 10.9%. Social Security and $20K a year of pension/IRA per person from age 60 are exempt"]:["State income tax","None"]];
+ if(c.state==="NY"&&c.nyc)th.push(["New York City","3.1% to 3.9%"]);
+ $("tab-assume").innerHTML=
+ '<h3>Withdrawal order</h3><ol><li>Cash above the reserve.</li><li>Required withdrawals: RMDs and the inherited-IRA schedule.</li><li>Then each dollar from whichever costs less tax on that dollar: traditional IRA (kept within the '+c.target+'% bracket) or the taxable account (only the gain is taxed).</li><li>Any remaining traditional IRA.</li><li>Roth last.</li></ol><p class="note">This uses the standard deduction and the 0% capital-gains band every year. If required withdrawals exceed spending, the extra is reinvested in the taxable account.</p>'+
+ '<h3>Tax rates (2026 law, married filing jointly)</h3><div class="tw"><table>'+th.map(function(r){return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td></tr>'}).join("")+'</table></div>'+
+ '<ul><li>Federal brackets and deductions rise with inflation. The Social Security tiers, investment income tax and all state figures do not.</li>'+(c.state==="NY"?'<li>New York uses its 2025 rates, which are slightly higher than 2026.</li>':"")+'</ul>'+
+ '<h3>Accounts</h3><ul><li>Taxable: blank cost basis means 100% gain. Traditional and pension income is fully taxed. Roth is tax-free.</li><li>Required distributions start at 73 (born 1951-59) or 75 (1960 or later), using the IRS uniform table: '+esc(rm)+'.</li><li>Inherited traditional IRA: emptied evenly by its deadline (blank means 10 years from '+y0+'). Inherited Roth: emptied at its deadline, tax-free.</li><li>The cash reserve is never spent and is not counted in the balances.</li></ul>'+
+ '<h3>Returns, inflation, spending</h3><ul><li>Seven real-return cases, −3% to +3% a year. Nominal return is real return plus inflation ('+inf+').</li><li>Cash earns inflation only. Spending and Social Security rise with inflation. Pensions rise by their own raise %.</li><li>'+(c.spendGross?"Spending includes taxes (an all-in budget)":"Spending is after tax")+' and stays constant in real terms. Withdrawals happen at the start of each year. 40-year horizon.</li><li>Pension and Social Security entered after-tax are converted to pre-tax with the same tax rules, on top of the household\'s other pension and Social Security income, then taxed by the model.</li></ul>'+
+ '<h3>Not modeled</h3><ul><li>One spouse dying (single filing, lost Social Security).</li><li>Medicare premium surcharges (IRMAA) and health costs beyond spending.</li><li>Yearly tax on dividends and interest, Roth conversions, the home and mortgage.</li><li>Changes to tax law.</li></ul><p class="note">Planning model, not tax advice.</p>';
+}
+
+function init(){
+ loadStore();
+ var boot=store.def&&store.versions[store.def]?store.def:null;
+ if(boot){doc=normalizeDoc(clone(store.versions[boot]));cur=boot;}
+ if(store.lastBuild&&store.lastBuild!==BUILD){
+  var t=document.createElement("div");t.className="toast";t.textContent="Updated · "+BUILD.split(".")[0];document.body.appendChild(t);
+  setTimeout(function(){t.style.opacity="0"},3500);setTimeout(function(){t.remove()},4200);
+ }
+ if(store.lastBuild!==BUILD){store.lastBuild=BUILD;saveStore();}
+ tab=doc.accts.length?"results":"how";
+ renderAll();
+}
+if(typeof document!=="undefined"&&document.getElementById("vbar")){
+ init();
+ /* First open inside Household with nothing loaded yet: start from today's Household data. */
+ if(window.__household)window.__household.ready.then(function(sess){if(sess&&!doc.accts.length)window.__household.bundle().then(importBundle,function(){});});
+}
+</script></body></html>

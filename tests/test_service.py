@@ -70,8 +70,9 @@ class Base(unittest.TestCase):
         self.stored = []
         plaid_api.save_credentials = lambda c, s, e="trial": self.stored.append((c, s, e))
         app = tempfile.mkdtemp()
-        with open(os.path.join(app, "index.html"), "w") as f:
-            f.write("<html>app</html>")
+        for page in ("home.html", "finance.html", "retirement.html", "shell.js"):
+            with open(os.path.join(app, page), "w") as f:
+                f.write("<html>app</html>" if page.endswith(".html") else "/*shell*/")
         self.srv = service.Server(0, app_dir=app, runner=self.runner)
         self.port = self.srv.port
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
@@ -159,9 +160,12 @@ class Security(Base):
         self.assertNotIn("plaid.com", app["Content-Security-Policy"].split("script-src")[1].split(";")[0])
         self.assertIn("https://cdn.plaid.com", link["Content-Security-Policy"])
 
-    def test_serves_app(self):
-        st, data, _ = self.raw("GET", "/")
-        self.assertEqual((st, data), (200, b"<html>app</html>"))
+    def test_serves_the_three_screens_and_shell(self):
+        for path in ("/", "/finance", "/retirement", "/finance/", "/shell.js"):
+            st, data, _ = self.raw("GET", path)
+            self.assertEqual(st, 200, path)
+        self.assertEqual(self.raw("GET", "/home.html")[0], 200)
+        self.assertEqual(self.raw("GET", "/nope")[0], 404)
 
 
 class Refresh(Base):
@@ -232,6 +236,31 @@ class Import(Base):
         a = next(x for x in b["accounts"] if x["id"] == "my-savings")
         self.assertEqual((a["balance"], a["manual"]), (750, True))
         self.assertEqual(len([t for t in b["transactions"] if t["account"] == "my-savings"]), 2)
+
+    def test_only_older_keeps_just_history_before_what_is_already_held(self):
+        acct = {"id": "chk", "name": "Checking", "institution": "B", "kind": "cash", "balance": 1, "manual": True}
+        self.post([acct], [{"date": "2026-01-10", "account": "chk", "merchant": "A", "amount": 5, "category": "Other"}])
+        j = self.req("POST", "/api/import", {"accounts": [], "only_older": True, "transactions": [
+            {"date": "2025-12-01", "account": "chk", "merchant": "old", "amount": 3, "category": "Other"},
+            {"date": "2026-01-10", "account": "chk", "merchant": "same day", "amount": 4, "category": "Other"},
+            {"date": "2026-02-01", "account": "chk", "merchant": "newer", "amount": 6, "category": "Other"}]})[1]
+        self.assertEqual((j["added"], j["not_older_skipped"]), (1, 2))
+
+    def test_deposits_are_left_out_by_default_and_reported(self):
+        acct = {"id": "chk", "name": "Checking", "institution": "B", "kind": "cash", "balance": 1, "manual": True}
+        j = self.post([acct], [{"date": "2026-01-10", "account": "chk", "merchant": "pay", "amount": -2000, "category": "Other"},
+                               {"date": "2026-01-11", "account": "chk", "merchant": "buy", "amount": 9, "category": "Other"}])
+        self.assertEqual((j["added"], j["deposits_skipped"]), (1, 1))
+
+    def test_uploaded_file_is_saved_locally_with_a_safe_name_and_private_mode(self):
+        acct = {"id": "chk", "name": "Checking", "institution": "B", "kind": "cash", "balance": 1, "manual": True}
+        j = self.req("POST", "/api/import", {"accounts": [acct], "transactions": [], "raw": {"name": "../../evil name.csv", "text": "a,b\n1,2\n"}})[1]
+        d = store.path("imports", "uploads")
+        files = os.listdir(d)
+        self.assertEqual(len(files), 1)
+        self.assertNotIn("/", j["saved_to"])
+        self.assertEqual(oct(os.stat(os.path.join(d, files[0])).st_mode & 0o777), "0o600")
+        self.assertEqual(open(os.path.join(d, files[0])).read(), "a,b\n1,2\n")
 
     def test_csv_for_a_plaid_account_is_matched_to_it_and_deduped_against_plaid(self):
         self.req("POST", "/api/refresh", {}); self.wait_refresh()

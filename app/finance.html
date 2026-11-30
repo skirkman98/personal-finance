@@ -1,4 +1,5 @@
 <title>Personal Finance</title>
+<script src="/shell.js"></script>
 <style>
 /* Layout: one column, max 1080px. Summary first, detail below; every chart has a table twin.
    Palette: the validated reference set (blue, orange, aqua, yellow in fixed order), neutrals one step off the surface. */
@@ -307,6 +308,29 @@ function isNewerBundle(incoming,stored){
   if(!stored.generated_at_ts)return true;
   return Date.parse(incoming.generated_at_ts)>Date.parse(stored.generated_at_ts);
 }
+/* One export file holding many accounts (an aggregator like Empower): find the account column, list its distinct values,
+   match them to accounts already held, and keep only history older than what is already loaded. */
+function guessAccountColumn(headers){
+  for(var i=0;i<headers.length;i++)if(/^\s*(account|acct|account name|account\/card|card)\s*$/i.test(String(headers[i])))return i;
+  return -1;
+}
+function distinctValues(rows,col){
+  var cnt={},order=[];
+  rows.forEach(function(r){var v=String(r[col]==null?'':r[col]).trim();if(!v)return;if(!(v in cnt)){cnt[v]=0;order.push(v);}cnt[v]++;});
+  return order.map(function(v){return {value:v,count:cnt[v]};});
+}
+function matchAccountName(value,accounts){
+  var n=function(x){return String(x).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();},v=n(value),hit=null;
+  if(!v)return null;
+  accounts.forEach(function(a){if(!hit&&n(a.name)===v)hit=a.id;});
+  accounts.forEach(function(a){var m=n(a.name);if(!hit&&m&&v.length>=4&&(m.indexOf(v)>=0||v.indexOf(m)>=0))hit=a.id;});
+  return hit;
+}
+function olderOnly(txns,existing){
+  var first={};
+  existing.forEach(function(t){if(!first[t.account]||t.date<first[t.account])first[t.account]=t.date;});
+  return txns.filter(function(t){return !first[t.account]||t.date<first[t.account];});
+}
 function netWorth(b){
   var by={cash:0,investment:0,retirement:0,illiquid:0,credit:0,loan:0};
   b.accounts.forEach(function(a){by[a.kind]+=a.balance;});
@@ -381,7 +405,7 @@ function dueStatus(liab,today){
 }
 return {KINDS:KINDS,ASSET_KINDS:ASSET_KINDS,DEBT_KINDS:DEBT_KINDS,KIND_LABEL:KIND_LABEL,TRANSFER:TRANSFER,esc:esc,slug:slug,r2:r2,
   validateBundle:validateBundle,mergeTransactions:mergeTransactions,parseCSV:parseCSV,parseDate:parseDate,parseAmount:parseAmount,
-  guessMapping:guessMapping,normalizeCSV:normalizeCSV,categorize:categorize,netWorth:netWorth,historyNet:historyNet,isNewerBundle:isNewerBundle,isSpend:isSpend,filterTxns:filterTxns,
+  guessMapping:guessMapping,normalizeCSV:normalizeCSV,categorize:categorize,netWorth:netWorth,guessAccountColumn:guessAccountColumn,distinctValues:distinctValues,matchAccountName:matchAccountName,olderOnly:olderOnly,historyNet:historyNet,isNewerBundle:isNewerBundle,isSpend:isSpend,filterTxns:filterTxns,
   monthlySpend:monthlySpend,byCategory:byCategory,topMerchants:topMerchants,detectRecurring:detectRecurring,daysUntil:daysUntil,
   dueStatus:dueStatus,latestDate:latestDate,merchantKey:merchantKey,addMonths:addMonths,monthKey:monthKey};
 })();
@@ -478,8 +502,10 @@ function refreshFromPlaid(){
   }
   api('POST','/api/refresh',{}).then(poll).catch(fail);
 }
-function postImport(accounts,txns,source,doneMsg){
-  return api('POST','/api/import',{accounts:accounts,transactions:txns,source:source||'csv'}).then(function(res){
+function postImport(accounts,txns,source,doneMsg,opts){
+  var body={accounts:accounts,transactions:txns,source:source||'csv'};
+  if(opts){if(opts.only_older)body.only_older=true;if(opts.raw)body.raw=opts.raw;}
+  return api('POST','/api/import',body).then(function(res){
     return loadFromService().then(function(){
       state.msg=doneMsg(res);render();
     });
@@ -668,6 +694,24 @@ function viewData(){
    +(state.confirmForget?'<div class="row"><span class="err">This removes all data from this app. Your original files are not touched.</span><button class="danger" data-act="forget-yes">Remove everything</button><button data-act="forget-no">Keep it</button></div>':'<div><button class="danger" data-act="forget">Remove all data from this app</button></div>')+'</section>';
   return h;
 }
+function defaultChoice(v){
+  if(/401|\bira\b|invest|brokerage|retirement|roth|\bhsa\b|mortgage|\bloan\b/i.test(v))return {to:'skip'};
+  var id=Core.matchAccountName(v,state.bundle?state.bundle.accounts:[]);
+  return id?{to:id}:{to:'new',name:v,kind:/checking|savings|cash|venmo|paypal|money market/i.test(v)?'cash':'credit'};
+}
+function acctMapPanel(){
+  var c=state.csv;if(c.acctCol<0)return '';
+  if(c.valsCol!==c.acctCol){c.vals=Core.distinctValues(c.rows,c.acctCol);c.valsCol=c.acctCol;c.acctMap={};}
+  var accts=state.bundle?state.bundle.accounts:[];
+  var h='<p class="muted sm">This file lists '+c.vals.length+' accounts. Choose where each one goes. Skip anything that is not spending, such as retirement or investment accounts.</p><div class="tablewrap"><table><thead><tr><th>In the file</th><th class="n">Rows</th><th>Goes to</th></tr></thead><tbody>';
+  c.vals.forEach(function(x,i){
+    var ch=c.acctMap[x.value]||(c.acctMap[x.value]=defaultChoice(x.value));
+    h+='<tr><td>'+esc(x.value)+'</td><td class="n">'+x.count.toLocaleString('en-US')+'</td><td><select id="m-am-'+i+'" aria-label="Where '+esc(x.value)+' goes"><option value="skip"'+(ch.to==='skip'?' selected':'')+'>Skip</option><option value="new"'+(ch.to==='new'?' selected':'')+'>New account</option>'
+      +accts.map(function(a){return '<option value="'+esc(a.id)+'"'+(ch.to===a.id?' selected':'')+'>'+esc(a.name)+'</option>';}).join('')+'</select>'
+      +(ch.to==='new'?' <input type="text" id="m-amname-'+i+'" value="'+esc(ch.name||x.value)+'" aria-label="Name for the new account"> <select id="m-amkind-'+i+'" aria-label="Type"><option value="cash"'+(ch.kind==='cash'?' selected':'')+'>Checking or savings</option><option value="credit"'+(ch.kind!=='cash'?' selected':'')+'>Credit card</option></select>':'')+'</td></tr>';
+  });
+  return h+'</tbody></table></div>';
+}
 function csvPanel(){
   var c=state.csv,opt=function(sel,none){return (none?'<option value="-1">'+none+'</option>':'')+c.headers.map(function(h,i){return '<option value="'+i+'"'+(sel===i?' selected':'')+'>'+esc(h||('Column '+(i+1)))+'</option>';}).join('');};
   var accOpts=state.bundle.accounts.filter(function(a){return a.kind==='cash'||a.kind==='credit';}).map(function(a){return '<option value="'+esc(a.id)+'"'+(c.account===a.id?' selected':'')+'>'+esc(a.name)+'</option>';}).join('');
@@ -678,9 +722,12 @@ function csvPanel(){
    +(useAmt?'<label>Charges are<select id="m-sign"><option value="positive"'+(c.map.sign==='positive'?' selected':'')+'>Positive numbers</option><option value="negative"'+(c.map.sign==='negative'?' selected':'')+'>Negative numbers</option></select></label>'
           :'<label>Debit column<select id="m-debit">'+opt(c.map.debit,'None')+'</select></label><label>Credit column<select id="m-credit">'+opt(c.map.credit,'None')+'</select></label>')
    +'<label>Bank category column<select id="m-cat">'+opt(c.map.category,'None')+'</select></label>'
-   +'<label>Account<select id="m-account">'+accOpts+'<option value="__new"'+(c.account==='__new'?' selected':'')+'>New account...</option></select></label>'
-   +(c.account==='__new'?'<label>New account name<input type="text" id="m-newname" value="'+esc(c.newName||'')+'"></label><label>Account type<select id="m-newkind"><option value="cash"'+(c.newKind!=='credit'?' selected':'')+'>Checking or savings</option><option value="credit"'+(c.newKind==='credit'?' selected':'')+'>Credit card</option></select></label>':'')
-   +'</div><div class="tablewrap" id="csv-preview"></div><div class="row"><button class="primary" data-act="csv-import">Import transactions</button><button data-act="csv-cancel">Cancel</button><span class="err" id="csv-err"></span></div></section>';
+   +'<label>Account column (one file, many accounts)<select id="m-acctcol">'+opt(c.acctCol,'None: this file is one account')+'</select></label>'
+   +(c.acctCol<0?'<label>Account<select id="m-account">'+accOpts+'<option value="__new"'+(c.account==='__new'?' selected':'')+'>New account...</option></select></label>':'')
+   +(c.acctCol<0&&c.account==='__new'?'<label>New account name<input type="text" id="m-newname" value="'+esc(c.newName||'')+'"></label><label>Account type<select id="m-newkind"><option value="cash"'+(c.newKind!=='credit'?' selected':'')+'>Checking or savings</option><option value="credit"'+(c.newKind==='credit'?' selected':'')+'>Credit card</option></select></label>':'')
+   +'</div>'+acctMapPanel()
+   +'<label class="row" style="gap:8px;font-weight:400"><input type="checkbox" id="m-older"'+(c.onlyOlder?' checked':'')+'> Only add history older than what I already have for each account (use this for an export that overlaps what is loaded)</label>'
+   +'<div class="tablewrap" id="csv-preview"></div><div class="row"><button class="primary" data-act="csv-import">Import transactions</button><button data-act="csv-cancel">Cancel</button><span class="err" id="csv-err"></span></div></section>';
 }
 function drawCsvPreview(){
   var c=state.csv,el=$('#csv-preview');if(!el)return;
@@ -710,7 +757,8 @@ function startCsv(file){
     var headers=rows[0],body=rows.slice(1),map=Core.guessMapping(headers,body);
     if(!state.bundle)state.bundle={format:'finance-bundle',version:1,generated_at:today(),accounts:[],transactions:[],liabilities:[]};
     var first=state.bundle.accounts.filter(function(a){return a.kind==='cash'||a.kind==='credit';})[0];
-    state.csv={name:file.name,headers:headers,rows:body,map:map,account:first?first.id:'__new',newName:file.name.replace(/\.csv$/i,''),newKind:'credit'};
+    var ac=Core.guessAccountColumn(headers);
+    state.csv={name:file.name,rawText:text,headers:headers,rows:body,map:map,account:first?first.id:'__new',newName:file.name.replace(/\.csv$/i,''),newKind:'credit',acctCol:ac,acctMap:{},vals:null,valsCol:-2,onlyOlder:ac>=0};
     state.tab='data';state.err='';state.msg='';render();
   });
 }
@@ -726,10 +774,48 @@ function readCsvForm(){
   if(v('#m-account')!=null)c.account=v('#m-account');
   if(v('#m-newname')!=null)c.newName=v('#m-newname');
   if(v('#m-newkind')!=null)c.newKind=v('#m-newkind');
+  if(v('#m-acctcol')!=null){var ac=+v('#m-acctcol');if(ac!==c.acctCol){c.acctCol=ac;c.onlyOlder=ac>=0;}}
+  if(c.acctCol>=0&&c.vals)c.vals.forEach(function(x,i){
+    var to=v('#m-am-'+i);if(to==null)return;
+    var ch={to:to};if(to==='new'){ch.name=v('#m-amname-'+i)||x.value;ch.kind=v('#m-amkind-'+i)||'credit';}
+    c.acctMap[x.value]=ch;
+  });
+  var ol=$('#m-older');if(ol)c.onlyOlder=ol.checked;
+}
+function importMulti(c,b){
+  var taken=b.accounts.map(function(a){return a.id;}),newAccts=[],all=[],skippedRows=0;
+  c.vals.forEach(function(x){
+    var ch=c.acctMap[x.value]||defaultChoice(x.value);if(ch.to==='skip')return;
+    var id;
+    if(ch.to==='new'){
+      var nm=(ch.name||x.value).trim()||x.value;id=Core.slug(nm);var n=1;
+      while(taken.indexOf(id)>=0||newAccts.some(function(a){return a.id===id;}))id=Core.slug(nm)+'-'+(++n);
+      newAccts.push({id:id,name:nm,institution:'',kind:ch.kind==='cash'?'cash':'credit',balance:0,manual:true});
+    }else id=ch.to;
+    var rows=c.rows.filter(function(r){return String(r[c.acctCol]==null?'':r[c.acctCol]).trim()===x.value;});
+    var r=Core.normalizeCSV(rows,c.map,id);all=all.concat(r.transactions);skippedRows+=r.skipped;
+  });
+  if(!all.length){$('#csv-err').textContent='Nothing to import: every account is set to Skip, or no rows could be read with these columns.';return;}
+  var added=newAccts.length;
+  if(state.service){
+    state.csv=null;state.msg='Importing...';render();
+    postImport(newAccts,all,'csv',function(res){
+      return 'Added '+res.added.toLocaleString('en-US')+' transactions across '+c.vals.filter(function(x){return (c.acctMap[x.value]||{}).to!=='skip';}).length+' accounts'
+        +(added?' ('+added+' new)':'')+(res.not_older_skipped?', kept '+res.not_older_skipped.toLocaleString('en-US')+' rows you already had':'')
+        +(res.duplicates?', skipped '+res.duplicates+' repeats':'')+(res.deposits_skipped?', left out '+res.deposits_skipped.toLocaleString('en-US')+' deposits and credits':'')
+        +(res.covered_by_plaid?'; '+res.covered_by_plaid+' were already covered by Plaid':'')+'. The original file was saved on this computer.';
+    },{only_older:c.onlyOlder,raw:{name:c.name,text:c.rawText}});
+    return;
+  }
+  newAccts.forEach(function(a){b.accounts.push(a);});
+  if(c.onlyOlder)all=Core.olderOnly(all,b.transactions);
+  var m=Core.mergeTransactions(b.transactions,all);b.transactions=m.transactions;b.generated_at=today();delete b.sample;state.csv=null;
+  setBundle(b,'Added '+m.added.toLocaleString('en-US')+' transactions'+(added?' across '+added+' new accounts':'')+(m.duplicates?', skipped '+m.duplicates+' already imported':'')+(skippedRows?', '+skippedRows+' unreadable rows ignored':'')+'.');
 }
 function importCsv(){
   readCsvForm();var c=state.csv,b=state.bundle,acct=c.account;
   if(c.map.date<0||c.map.desc<0||(c.map.amount<0&&c.map.debit<0&&c.map.credit<0)){$('#csv-err').textContent='Pick a date, a description and an amount (or debit/credit) column.';return;}
+  if(c.acctCol>=0)return importMulti(c,b);
   if(acct==='__new'){
     var nm=(c.newName||'').trim();if(!nm){$('#csv-err').textContent='Name the new account.';return;}
     var id=Core.slug(nm),n=1;while(b.accounts.some(function(a){return a.id===id;}))id=Core.slug(nm)+'-'+(++n);
@@ -744,9 +830,10 @@ function importCsv(){
     postImport(newAcct?[newAcct]:[],r.transactions,'csv',function(res){
       return 'Added '+res.added.toLocaleString('en-US')+' transactions'+(res.duplicates?', skipped '+res.duplicates+' already imported':'')
         +(res.covered_by_plaid?'; '+res.covered_by_plaid+' were already covered by Plaid and are not counted twice':'')+(r.skipped?', '+r.skipped+' unreadable rows ignored':'')+'.';
-    });
+    },{only_older:c.onlyOlder,raw:{name:c.name,text:c.rawText}});
     return;
   }
+  if(c.onlyOlder)r.transactions=Core.olderOnly(r.transactions,b.transactions);
   var m=Core.mergeTransactions(b.transactions,r.transactions);
   b.transactions=m.transactions;b.generated_at=today();delete b.sample;
   state.csv=null;
