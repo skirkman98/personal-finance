@@ -34,17 +34,23 @@ def import_legacy(repo, log=print):
             shutil.copyfile(sp, store.path(dst))
 
     rows = []
-    for t in store.read_json(os.path.join(repo, "transactions-data", "normalized_transactions.json"), []):
+    tx = os.path.join(repo, "transactions-data", "normalized_transactions.json")
+    if os.path.exists(tx + ".pre-dedupe.bak"):
+        tx += ".pre-dedupe.bak"  # the original, before CSV twins of Plaid rows were deleted from the old file
+        log("using the pre-dedupe original: its CSV rows are kept and marked, not lost")
+    for t in store.read_json(tx, []):
         r = {"date": t["date"], "account": t["src"], "merchant": t["m"], "amount": t["amt"],
              "category": t["cat"], "source": "plaid" if t.get("pid") else "csv"}
         if t.get("pid"):
             r["pid"] = t["pid"]
         if t.get("tag"):
             r["tag"] = t["tag"]
-        if t.get("absorbed"):
-            r["absorbed"] = True
         rows.append(r)
-    store.write_json(store.path("ledger", "transactions.json"), rows)
+    from .ledger import Ledger
+    led = Ledger(rows)
+    led.adopt_archive()
+    led.reconcile({i["item_id"] for _, i in store.institutions() if i.get("item_id")})
+    led.save()
 
     spec = importlib.util.spec_from_file_location("legacy_dash", os.path.join(repo, "dashboards", "build_finance_dashboard.py"))
     dash = importlib.util.module_from_spec(spec)
@@ -56,5 +62,5 @@ def import_legacy(repo, log=print):
     store.write_json(store.path("manual.json"), [
         {"name": m["name"], "institution": m["institution"], "kind": MANUAL_KIND.get(m["bucket"], "investment"),
          "balance": float(m["value"]), "note": m.get("note", "")} for m in manual], indent=1)
-    log("Imported %d transactions, %d institutions, %d manual accounts -> %s"
-        % (len(rows), len(os.listdir(store.path("institutions"))), len(manual), store.data_dir()))
+    log("Imported %d transactions (%d active), %d institutions, %d manual accounts -> %s"
+        % (len(rows), len(led.active()), len(os.listdir(store.path("institutions"))), len(manual), store.data_dir()))

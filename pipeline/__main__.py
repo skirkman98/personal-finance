@@ -60,11 +60,12 @@ def cmd_ingest(path):
             have.add(t["account"])
         rows.append(dict(t, account=src))
     n = led.ingest(rows)
-    n["matched_plaid"] = len(led.reconcile())
+    active_items = {i["item_id"] for _, i in store.institutions() if i.get("item_id")}
+    n["matched_plaid"] = len(led.reconcile(active_items))
     categorize.apply(led.rows)
     led.save()
     store.write_json(store.path("manual.json"), manual, indent=1)
-    print("Ingested: %(added)d added, %(duplicates)d duplicates, %(matched_plaid)d matched an existing Plaid row" % n)
+    print("Ingested: %(added)d added, %(duplicates)d already present; %(matched_plaid)d rows covered by Plaid (kept, not counted twice)" % n)
     return 0
 
 

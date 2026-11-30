@@ -54,7 +54,7 @@ def build():
 
     txns, unmapped = [], set()
     from .ledger import Ledger
-    for t in Ledger.load().rows:
+    for t in Ledger.load().active():  # rows covered by another source are excluded, never deleted
         aid = id_by_src.get(t["account"])
         if not aid:
             unmapped.add(t["account"])

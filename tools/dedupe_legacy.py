@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""One-off: remove CSV rows that duplicate Plaid rows in the ORIGINAL private pipeline's data (the repo with
+"""HISTORICAL (superseded). The new pipeline never deletes manual rows; it marks them and excludes them from totals.
+One-off: remove CSV rows that duplicate Plaid rows in the ORIGINAL private pipeline's data (the repo with
 transactions-data/normalized_transactions.json), using this repo's reconcile rule.
 
 Backs up the file, carries tags and top_100 worksheet annotations from each dropped row to the Plaid row that replaces

@@ -39,7 +39,7 @@ def sync_transactions(creds, ledger, include_deposits, log, errors):
                 cursor = r["next_cursor"]
                 if not r["has_more"]:
                     break
-            n = ledger.apply_plaid(added, modified, removed, item["accounts"], include_deposits)
+            n = ledger.apply_plaid(added, modified, removed, item["accounts"], include_deposits, item.get("item_id"))
             ledger.save()  # ledger first, then cursor: a crash between them re-fetches instead of losing rows
             item["cursor"] = cursor
             store.write_json(fp, item, indent=2)
@@ -221,10 +221,11 @@ def refresh(log=print):
     errors, counts = [], {}
     ledger = Ledger.load()
     counts["transactions"] = sync_transactions(creds, ledger, cfg.get("include_deposits", False), log, errors)
-    dropped = ledger.reconcile()  # new Plaid rows may duplicate CSV history that overlaps them
-    if dropped:
-        log("reconciled: dropped %d CSV rows already covered by Plaid" % len(dropped))
-    counts["csv_rows_dropped"] = len(dropped)
+    active_items = {i["item_id"] for _, i in store.institutions() if i.get("item_id")}
+    marked = ledger.reconcile(active_items)  # marks, never deletes: manual history stays in the file
+    counts["csv_rows_covered_by_plaid"] = len(marked)
+    if marked:
+        log("reconciled: %d manual or retired rows are covered by Plaid rows (kept, excluded from totals)" % len(marked))
     changed = categorize_rows(ledger.rows)
     ledger.save()
     counts["recategorized"] = changed
@@ -233,6 +234,10 @@ def refresh(log=print):
     counts["liabilities"] = sync_liabilities(creds, log, errors)
     if cfg.get("investment_transactions", True):  # on by default; set false in config.json to skip
         counts["investment_transactions"] = sync_investment_transactions(creds, log, errors)
+    problems = ledger.verify()
+    for p in problems:
+        errors.append({"institution": "ledger", "step": "integrity", "code": "INTEGRITY", "message": p})
+        log("INTEGRITY: " + p)
     dup = ledger.duplicate_groups()
     if dup:
         log("note: %d groups share (date, account, amount, merchant); genuine same-day repeats or a re-link overlap" % len(dup))
