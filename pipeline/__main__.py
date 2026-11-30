@@ -1,6 +1,6 @@
 """python3 -m pipeline <command>
 
-  setup              store your Plaid client id and secret in the macOS Keychain
+  setup [--from-env FILE]  store your Plaid client id and secret in the macOS Keychain (prompts, or reads a .env file)
   refresh            sync from Plaid, recategorize, export the bundle
   export             rebuild the bundle from what is already on disk
   ingest FILE        add transactions from a finance bundle (.json) to the ledger
@@ -49,12 +49,29 @@ def cmd_items():
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "setup":
-        cid = input("Plaid client_id: ").strip()
-        secret = getpass.getpass("Plaid secret (hidden): ").strip()
-        env = (input("Environment [trial/production/sandbox] (trial): ").strip() or "trial")
+        if "--from-env" in argv:  # move existing keys from a .env file into the Keychain; nothing is printed
+            vals = {}
+            for line in open(argv[argv.index("--from-env") + 1]):
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    vals[k.strip()] = v.strip().strip("'\"")
+            cid, secret, env = vals.get("PLAID_CLIENT_ID"), vals.get("PLAID_SECRET"), (vals.get("PLAID_ENV") or "trial").lower()
+            if not cid or not secret:
+                print("That file has no PLAID_CLIENT_ID / PLAID_SECRET.")
+                return 2
+        else:
+            cid = input("Plaid client_id: ").strip()
+            secret = getpass.getpass("Plaid secret (hidden): ").strip()
+            env = (input("Environment [trial/production/sandbox] (trial): ").strip() or "trial")
         plaid_api.save_credentials(cid, secret, env)
-        print("Saved to the macOS Keychain.")
+        print("Saved to the macOS Keychain (environment: %s). Check with: python3 -m pipeline keys" % env)
         return 0
+    if cmd == "keys":  # presence check only: never prints or reads back the secret
+        have = plaid_api.keychain_has()
+        print("Keychain: client id %s, secret %s; environment: %s" % ("present" if have["client_id"] else "MISSING",
+              "present" if have["secret"] else "MISSING", store.config().get("plaid_env", "not set")))
+        return 0 if all(have.values()) else 1
     if cmd == "refresh":
         return cmd_refresh()
     if cmd == "export":

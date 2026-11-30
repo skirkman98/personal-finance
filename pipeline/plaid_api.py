@@ -38,6 +38,18 @@ def _keychain_get(account):
     return r.stdout.strip() or None if r.returncode == 0 else None
 
 
+def keychain_has():
+    """Whether each credential exists in the Keychain, without reading its value."""
+    out = {}
+    for account in ("client_id", "secret"):
+        try:
+            r = subprocess.run(["security", "find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", account], capture_output=True)
+            out[account] = r.returncode == 0
+        except FileNotFoundError:
+            out[account] = False
+    return out
+
+
 def save_credentials(client_id, secret, env="trial"):
     """Store in the Keychain. (`security` takes the value as an argument, visible in `ps` for a moment on this Mac only.)"""
     for account, value in (("client_id", client_id), ("secret", secret)):
