@@ -207,9 +207,25 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, b)
         if path == "/api/items":
             return self._send(200, {"items": linking.items_health()})
+        if path == "/api/retirement-store":   # saved Retirement versions live in the data folder, not only in one browser
+            if self.server.demo:
+                return self._send(200, {"store": None})
+            return self._send(200, {"store": store.read_json(store.path("retirement", "scenarios.json"))})
         self._err(404, "not found")
 
     def _api_post(self, path, body):
+        if path == "/api/retirement-store":
+            if self.server.demo:
+                return self._err(409, "demo mode does not save", code="DEMO")
+            s = body.get("store")
+            if not isinstance(s, dict) or not isinstance(s.get("versions"), dict):
+                return self._err(400, "expected a store with versions")
+            p = store.path("retirement", "scenarios.json")
+            old = store.read_json(p)
+            if old and old.get("versions"):   # keep the previous copy so a bad save can be undone
+                store.write_json(store.path("retirement", "scenarios.previous.json"), old)
+            store.write_json(p, s, indent=1)
+            return self._send(200, {"ok": True, "versions": len(s["versions"])})
         if path == "/api/demo":
             self.server.demo = bool(body.get("on"))
             return self._send(200, {"demo": self.server.demo})

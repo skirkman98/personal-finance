@@ -481,3 +481,25 @@ class Lock(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RetirementStoreApi(Base):
+    def test_saved_versions_round_trip_through_the_data_folder_and_keep_a_previous_copy(self):
+        self.assertEqual(self.req("GET", "/api/retirement-store")[1], {"store": None})
+        first = {"schema": 1, "versions": {"Base": {"x": 1}}, "def": "Base"}
+        self.assertEqual(self.req("POST", "/api/retirement-store", {"store": first})[0], 200)
+        second = {"schema": 1, "versions": {"Base": {"x": 1}, "Plan B": {"x": 2}}, "def": "Base"}
+        self.req("POST", "/api/retirement-store", {"store": second})
+        self.assertEqual(self.req("GET", "/api/retirement-store")[1]["store"], second)
+        with open(store.path("retirement", "scenarios.previous.json")) as f:
+            self.assertEqual(json.load(f), first)
+        self.assertEqual(self.req("POST", "/api/retirement-store", {"store": {"nope": 1}})[0], 400)
+        self.assertEqual(self.raw("POST", "/api/retirement-store", {"store": first})[0], 403)
+
+    def test_demo_mode_does_not_save_or_show_real_versions(self):
+        self.req("POST", "/api/retirement-store", {"store": {"schema": 1, "versions": {"Real": {}}}})
+        self.req("POST", "/api/demo", {"on": True})
+        self.assertEqual(self.req("GET", "/api/retirement-store")[1], {"store": None})
+        self.assertEqual(self.req("POST", "/api/retirement-store", {"store": {"schema": 1, "versions": {}}})[1].get("code"), "DEMO")
+        self.req("POST", "/api/demo", {"on": False})
+        self.assertIn("Real", self.req("GET", "/api/retirement-store")[1]["store"]["versions"])

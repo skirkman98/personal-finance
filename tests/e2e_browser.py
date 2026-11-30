@@ -105,6 +105,10 @@ HARNESS = r"""<!doctype html><meta charset=utf-8><body><iframe id=f src="/" styl
   out.people={labels:labels,distinct:chips.filter(function(c,i){return chips.indexOf(c)===i;}).length,count:chips.length};
   [].filter.call(d.querySelectorAll('#nav button'),function(b){return /Household/.test(b.textContent);})[0].click();await sleep(300);
   out.people.chipsOnHousehold=d.querySelectorAll('#tab-household i.chip').length;
+  // 8b. saved Retirement versions are also written to the data folder
+  w.store.versions['E2E plan']=JSON.parse(JSON.stringify(w.doc));w.saveStore();await sleep(800);
+  var srvStore=await w.__household.api('GET','/api/retirement-store');
+  out.folderSave=Object.keys((srvStore.store||{}).versions||{});
   // 9. demo: the whole app shows made-up data, nothing can change, and exiting restores the real data
   await visit('/',function(dd){return dd.querySelector('#view .card');});
   var again=new Promise(function(r){f.onload=r;});
@@ -206,6 +210,7 @@ def main():
           (G["count"], G["distinct"], [l for l in G["labels"] if "Alex" in l or "Pat" in l]),
           (5, 5, ["Alex: Social Security", "Pat: Social Security", "Alex: pension", "Pat: pension"]))
     check("the Household tab shows the same colors beside each person's Social Security and pension", G["chipsOnHousehold"], 4)
+    check("saved Retirement versions are written to the data folder", "E2E plan" in out["folderSave"], True)
     D = out["demo"]
     check("demo mode: badge on every screen, made-up numbers, no import buttons", (D["badge"], D["importBtn"], D["nw"] != ""), (True, False, True))
     check("exiting demo removes the badge", D["after"]["badge"], False)

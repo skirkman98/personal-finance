@@ -254,7 +254,20 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){retur
 function money(v){return "$"+Math.round(v).toLocaleString("en-US")}
 function mm(v){return "$"+(v/1e6).toFixed(2)+"M"}
 function loadStore(){try{var s=localStorage.getItem(KEY);if(s){var o=JSON.parse(s);if(o&&o.schema===1){store=o;store.versions=store.versions||{};store.taxMap=store.taxMap||{};}}}catch(e){}}
-function saveStore(){try{localStorage.setItem(KEY,JSON.stringify(store));return true}catch(e){return false}}
+function pushStore(){var H=window.__household;if(H&&H.session&&!H.session.demo)H.api("POST","/api/retirement-store",{store:store}).catch(function(){});}
+function saveStore(){var ok=false;try{localStorage.setItem(KEY,JSON.stringify(store));ok=true}catch(e){}pushStore();return ok||!!(window.__household&&window.__household.session)}
+/* Inside Personal Finance, saved versions also live in the data folder. Merge what this browser has with what the folder has (the folder wins a name clash), then keep both in step. */
+function syncStore(){var H=window.__household;if(!H)return Promise.resolve();return H.ready.then(function(s){if(!s||s.demo)return;
+ return H.api("GET","/api/retirement-store").then(function(r){var srv=r.store,changed=false;
+  if(srv&&srv.versions){Object.keys(store.versions).forEach(function(n){if(!srv.versions[n]){srv.versions[n]=store.versions[n];changed=true}});
+   if(!srv.def&&store.def){srv.def=store.def;changed=true}
+   Object.keys(store.taxMap||{}).forEach(function(k){srv.taxMap=srv.taxMap||{};if(!(k in srv.taxMap)){srv.taxMap[k]=store.taxMap[k];changed=true}});
+   var lb=store.lastBuild;store=srv;store.versions=store.versions||{};store.taxMap=store.taxMap||{};store.lastBuild=lb;
+   try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}
+   if(changed)pushStore();
+   if(!cur&&!doc.accts.length&&Object.keys(store.versions).length){var b=store.def&&store.versions[store.def]?store.def:Object.keys(store.versions).sort()[0];loadVersion(b);}else vbar();
+  }else if(Object.keys(store.versions).length)pushStore();
+ });}).catch(function(){});}
 function say(t){$("msg").textContent=t||""}
 function setPath(o,p,v){var k=p.split(".");for(var i=0;i<k.length-1;i++)o=o[k[i]];o[k[k.length-1]]=v}
 
@@ -494,7 +507,7 @@ function renderHow(){
  '<li><b>Read the answer.</b> The boxes at the top show how much comes from savings each month and the <b>withdrawal rate</b> once Social Security starts. The chart has seven lines, one for each possible investment return after inflation. A line that touches zero means the money runs out at that point. <b>Never</b> in the table means it lasts the whole 40 years.</li>'+
  '<li><b>Save it.</b> At the very top, click <b>Save as…</b>, type a name like "Base plan", and click OK. Tick <b>Open on launch</b> so the app opens to this plan every time.</li>'+
  '<li><b>Try what-ifs.</b> Change spending, Social Security start dates or the inflation number and watch the results move. Click <b>Save as…</b> again to keep each version under its own name, and switch between them with the box at the top left.</li>'+
- '<li><b>Back it up.</b> Click <b>Export</b> now and then. It saves all your versions to a file. Your versions live in this browser, so clearing the browser\'s site data would erase them. <b>Import</b> brings a file back.</li></ol>'+
+ '<li><b>Back it up.</b> Click <b>Export</b> now and then. It saves all your versions to a file. Inside Personal Finance your versions are also saved in your private data folder, so clearing the browser does not erase them; outside it they live only in this browser. <b>Import</b> brings a file back.</li></ol>'+
  '<h3>Words used here</h3><ul><li><b>Withdrawal rate:</b> the share of your savings you take out in a year, including tax. Lower is safer.</li><li><b>Real return:</b> investment growth after inflation. The lines run from losing 3% a year to gaining 3% a year.</li><li><b>Runs out:</b> the year the savings reach zero.</li><li><b>RMD:</b> a withdrawal the government requires from traditional IRAs starting around age 73 or 75.</li></ul>'+
  '<h3>Good to know</h3><ul><li>The <b>Assumptions</b> tab lists exactly how taxes and withdrawals are worked out.</li><li>The app updates itself when you open it with internet. A small "Updated" note appears once.</li><li>This is a planning estimate, not tax or investment advice.</li></ul>';
 }
@@ -532,8 +545,8 @@ function init(){
  renderAll();
 }
 if(typeof document!=="undefined"&&document.getElementById("vbar")){
- init();
+ init();var synced=syncStore();
  /* First open inside Personal Finance with nothing loaded yet: start from today's accounts. */
- if(window.__household)window.__household.ready.then(function(sess){if(sess&&!doc.accts.length)window.__household.bundle().then(importBundle,function(){});});
+ if(window.__household)synced.then(function(){return window.__household.ready;}).then(function(sess){if(sess&&!doc.accts.length)window.__household.bundle().then(importBundle,function(){});});
 }
 </script></body></html>
