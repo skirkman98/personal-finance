@@ -60,11 +60,21 @@ try
 end try
 
 set theURL to "http://127.0.0.1:" & thePort & "/"
+set pref to "chrome"
 try
-	do shell script "open -na 'Google Chrome' --args --app=" & quoted form of theURL
-on error
-	do shell script "open " & quoted form of theURL
+	set pref to do shell script "/usr/bin/python3 -c \"import json,sys;print(json.load(open(sys.argv[1])).get('browser','chrome'))\" " & quoted form of (dataHome & "/config.json")
 end try
+if pref is "safari" then
+	do shell script "open -a Safari " & quoted form of theURL
+else if pref is "browser" then
+	do shell script "open " & quoted form of theURL
+else
+	try
+		do shell script "open -na 'Google Chrome' --args --app=" & quoted form of theURL
+	on error
+		do shell script "open " & quoted form of theURL
+	end try
+end if
 '''
 
 

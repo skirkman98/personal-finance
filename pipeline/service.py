@@ -13,6 +13,8 @@ import hmac
 import json
 import os
 import secrets
+import subprocess
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
@@ -24,7 +26,7 @@ WEB = os.path.join(HERE, "web")
 APP = os.path.join(os.path.dirname(HERE), "app")
 MAX_BODY = 40 * 1024 * 1024
 PAGES = {"/": "home.html", "/finance": "finance.html", "/retirement": "retirement.html"}  # the three screens of the app
-TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
+TYPES = {".html": "text/html; charset=utf-8", ".webmanifest": "application/manifest+json", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
          ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon"}
 
 
@@ -219,6 +221,11 @@ class Handler(BaseHTTPRequestHandler):
             plaid_api.call("/institutions/get", {"count": 1, "offset": 0, "country_codes": ["US"]},
                            {"client_id": cid, "secret": secret, "env": env}, retries=1)
             plaid_api.save_credentials(cid, secret, env)
+            return self._send(200, {"ok": True})
+        if path == "/api/open-in-safari":   # lets Home offer "Open in Safari", the first step of Safari's Add to Dock
+            if sys.platform != "darwin":
+                return self._err(400, "Safari is only on a Mac")
+            subprocess.run(["open", "-a", "Safari", "http://127.0.0.1:%d/" % self.server.port], check=False)
             return self._send(200, {"ok": True})
         if path == "/api/link/token":
             return self._send(200, {"link_token": linking.create_link_token(body.get("kind", "bank"), body.get("item_id"))})

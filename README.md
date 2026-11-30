@@ -19,6 +19,12 @@ It installs a **Household** app into `~/Applications` (drag it to the Dock), a s
 time, macOS may ask to install Apple's free Command Line Tools (they include Python). Run the command again when that finishes. Running
 it again later is always safe: it updates in place and never touches your data.
 
+### Keeping it in the Dock with Safari
+
+On Home, open **Put Household in your Dock** and click **Open in Safari**, then in Safari choose File, then Add to Dock. Safari keeps
+Household as its own app with its own icon, and clicking the Dock icon always brings up the same window. The installed launcher can also
+open in Safari instead of Chrome: `python3 -m pipeline browser safari` (or `chrome`, or `browser` for your default browser).
+
 ## Bringing your data in
 
 - **Bank files.** In Personal Finance, choose Import bank CSV. One file can hold one account, or many: pick the Account column and say

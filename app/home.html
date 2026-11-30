@@ -1,5 +1,10 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Household</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Household">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0b0b">
 <script src="/shell.js"></script>
 <style>
 :root{--bg:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--ring:rgba(11,11,11,.10);--link:#1b64be;--wash:#eef5fd;--good:#006c10;--crit:#c92f30;--s1:#257de0;--s3:#00b894;
@@ -37,6 +42,12 @@ a.card b{font-size:20px} a.card span{color:var(--ink2)}
   <a class="card" href="/finance"><b>Personal Finance</b><span>Net worth over time, spending by month and category, cards and due dates, recurring charges, and bringing in bank files.</span></a>
   <a class="card" href="/retirement"><b>Retirement Cash Flow</b><span>How long the portfolio lasts: spending, Social Security, pension, taxes and withdrawals. Starts from the same account balances.</span></a>
 </div>
+
+<details class="panel" id="dock"><summary style="cursor:pointer;font-weight:700">Put Household in your Dock (Safari)</summary>
+<p class="muted" style="margin:12px 0 8px">Safari can keep Household as its own app with its own icon, so one click always brings up the same window.</p>
+<ol class="muted" style="margin:0 0 12px;padding-left:20px"><li>Click <b>Open in Safari</b> below.</li><li>In Safari, choose <b>File, then Add to Dock</b>.</li><li>Click <b>Add</b>. Household now sits in your Dock like any other app.</li></ol>
+<div class="row"><button id="b-safari">Open in Safari</button><span class="muted" id="safari-msg"></span></div>
+<p class="muted" style="margin:12px 0 0">After that, open Household from the Dock icon. This window can be closed.</p></details>
 
 <section class="panel"><b>One set of data</b>
 <p class="muted" style="margin:0">Both apps read the same data from this computer. It comes from the bank files you import (once, for the full history) and, after Plaid is set up, from the refresh button. Nothing is sent anywhere except to Plaid when you refresh.</p></section>
@@ -86,6 +97,10 @@ a.card b{font-size:20px} a.card span{color:var(--ink2)}
       return fin(j.result);});}
     H.api('POST','/api/refresh',{}).then(poll).catch(function(e){state.busy=false;render();say('Refresh failed: '+e.message,'err');});
   }
+  var sb=$('#b-safari');if(sb)sb.onclick=function(){
+    $('#safari-msg').textContent='Opening Safari...';
+    H.api('POST','/api/open-in-safari',{}).then(function(){$('#safari-msg').textContent='Safari is open. Choose File, then Add to Dock.';},function(e){$('#safari-msg').textContent='Could not open Safari: '+e.message;});
+  };
   load();
 })();
 </script></body></html>

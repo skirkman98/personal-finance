@@ -10,6 +10,7 @@
   install            set up the Dock app, the background service and the schedule (run from the installed copy)
   uninstall          remove the app and agents (never the data)
   update [--check]   install the newest tagged release
+  browser NAME       how the Household app opens: chrome (default), safari, or browser (your default browser)
   version            show the version
   items              health of each linked bank: errors, re-login needed, consent expiry
   status             show the last refresh result
@@ -97,6 +98,15 @@ def main(argv):
         return installer.uninstall()
     if cmd == "update":
         return update.main(argv)
+    if cmd == "browser":
+        if len(argv) < 3 or argv[2] not in ("chrome", "safari", "browser"):
+            print("usage: python3 -m pipeline browser chrome|safari|browser")
+            return 2
+        cfg = store.config()
+        cfg["browser"] = argv[2]
+        store.write_json(store.path("config.json"), cfg, indent=1)
+        print("The Household app will open in: %s" % argv[2])
+        return 0
     if cmd == "version":
         print(__version__)
         return 0

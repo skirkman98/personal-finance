@@ -381,6 +381,44 @@ class Schedule(unittest.TestCase):
         self.assertFalse(d["RunAtLoad"])
 
 
+class SafariDock(Base):
+    def test_manifest_is_served_with_the_right_type(self):
+        shutil_dir = self.srv.app_dir
+        with open(os.path.join(shutil_dir, "manifest.webmanifest"), "w") as f:
+            f.write("{}")
+        st, data, hd = self.raw("GET", "/manifest.webmanifest")
+        self.assertEqual(st, 200)
+        self.assertEqual(hd["Content-Type"], "application/manifest+json")
+
+    def test_open_in_safari_needs_the_token_and_opens_only_our_own_address(self):
+        calls = []
+        real = service.subprocess.run
+        service.subprocess.run = lambda args, **kw: calls.append(args)
+        try:
+            self.assertEqual(self.raw("POST", "/api/open-in-safari", {})[0], 403)
+            self.assertEqual(calls, [])
+            st, j, _ = self.req("POST", "/api/open-in-safari", {})
+            self.assertEqual(st, 200)
+            self.assertEqual(calls, [["open", "-a", "Safari", "http://127.0.0.1:%d/" % self.port]])
+        finally:
+            service.subprocess.run = real
+
+
+class BrowserSetting(unittest.TestCase):
+    def test_browser_command_sets_the_launchers_preference_and_rejects_nonsense(self):
+        from pipeline import __main__ as cli
+        seed()
+        self.assertEqual(cli.main(["pipeline", "browser", "safari"]), 0)
+        self.assertEqual(store.config()["browser"], "safari")
+        self.assertEqual(cli.main(["pipeline", "browser", "netscape"]), 2)
+        self.assertEqual(store.config()["browser"], "safari")
+
+    def test_launcher_honours_the_preference(self):
+        from pipeline import installer
+        for needle in ("open -a Safari", "'browser'", "get('browser','chrome')"):
+            self.assertIn(needle, installer.LAUNCHER)
+
+
 class ServiceAgent(unittest.TestCase):
     def test_service_agent_restarts_itself_and_starts_at_login(self):
         d = plistlib.loads(plistlib.dumps(schedule.service_plist(python="/usr/bin/python3", repo="/r", port=8765, logs="/l")))
