@@ -1,4 +1,4 @@
-"""Account labels (the "src" key) and display rules. Same naming the legacy pipeline used, so ids stay stable."""
+"""Account labels (the "src" key) and display rules."""
 import re
 
 SRC_PREFIX = {"depository": "bank", "credit": "card", "investment": "invest", "loan": "loan"}
