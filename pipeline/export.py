@@ -28,10 +28,11 @@ def build_history(history):
 def build():
     cfg = store.config()
     names, inst_names = cfg.get("account_names", {}), cfg.get("institution_names", {})
-    history = store.read_json(store.path("balances", "history.json"), [])
-    if not history:
-        raise RuntimeError("No balances yet. Run a refresh first.")
-    latest = max(r["date"] for r in history)
+    history = store.read_json(store.path("balances", "history.json"), []) or []
+    manual_rows = store.read_json(store.path("manual.json"), []) or []
+    if not history and not manual_rows:
+        raise RuntimeError("No accounts yet. Import a bank file or connect a bank first.")
+    latest = max((r["date"] for r in history), default=date.today().isoformat())
 
     accounts, id_by_src = [], {}
     for r in (r for r in history if r["date"] == latest):

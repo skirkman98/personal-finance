@@ -19,8 +19,18 @@ def _python():
     return "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable  # the shim survives Command Line Tools updates
 
 
+def _stable_repo(repo):
+    """Installed copies are reached through <app home>/current. Keep that path in the plist (not the version folder it resolves
+    to), so an update that moves the symlink takes effect when the service restarts."""
+    from . import update
+    cur = os.path.join(update.app_home(), "current")
+    if os.path.islink(cur) and os.path.realpath(cur) == os.path.realpath(repo):
+        return cur
+    return repo
+
+
 def _base(label, args, repo, logs, stem):
-    repo = repo or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    repo = _stable_repo(repo or os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     logs = logs or os.path.expanduser("~/Library/Logs")
     d = {"Label": label, "ProgramArguments": args, "WorkingDirectory": repo,
          "StandardOutPath": os.path.join(logs, stem + ".log"), "StandardErrorPath": os.path.join(logs, stem + ".err.log"),
@@ -44,19 +54,26 @@ def service_plist(python=None, repo=None, port=8765, logs=None):
     return d
 
 
-def _write(label, data):
-    path = os.path.expanduser("~/Library/LaunchAgents/%s.plist" % label)
+def agents_dir():
+    return os.environ.get("HOUSEHOLD_LAUNCHAGENTS") or os.path.expanduser("~/Library/LaunchAgents")
+
+
+def _write(label, data, quiet=False):
+    path = os.path.join(agents_dir(), "%s.plist" % label)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as f:
         plistlib.dump(data, f)
-    print("Wrote %s (not loaded). To start it:\n  launchctl bootstrap gui/$(id -u) %s\nTo stop it:\n  launchctl bootout gui/$(id -u) %s"
-          % (path, path, path))
+    if not quiet:
+        print("Wrote %s (not loaded). To start it:\n  launchctl bootstrap gui/$(id -u) %s\nTo stop it:\n  launchctl bootout gui/$(id -u) %s"
+              % (path, path, path))
+    return path
+
+
+def install(quiet=False):
+    _write(REFRESH_LABEL, plist(), quiet)
     return 0
 
 
-def install():
-    return _write(REFRESH_LABEL, plist())
-
-
-def install_service():
-    return _write(SERVICE_LABEL, service_plist())
+def install_service(quiet=False):
+    _write(SERVICE_LABEL, service_plist(), quiet)
+    return 0

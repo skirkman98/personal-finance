@@ -335,6 +335,44 @@ class Setup(Base):
         self.assertEqual(self.req("POST", "/api/setup", {"client_id": "x", "secret": "y", "env": "moon"})[0], 400)
 
 
+class NoPlaidHousehold(unittest.TestCase):
+    """A household that has not set up Plaid (or never will) must still work end to end."""
+
+    def setUp(self):
+        seed()
+        os.environ.pop("PLAID_CLIENT_ID", None); os.environ.pop("PLAID_SECRET", None); os.environ.pop("PLAID_ENV", None)
+        self.real_kc = plaid_api._keychain_get
+        plaid_api._keychain_get = lambda account: None
+
+    def tearDown(self):
+        plaid_api._keychain_get = self.real_kc
+
+    def test_import_builds_a_bundle_from_typed_in_accounts_alone(self):
+        from pipeline import importer, export
+        n = importer.import_transactions([{"id": "chk", "name": "Checking", "institution": "B", "kind": "cash", "balance": 250.5, "manual": True}],
+                                         [{"date": "2026-01-02", "account": "chk", "merchant": "Cafe", "amount": 4.5, "category": "Other"}])
+        self.assertEqual(n["added"], 1)
+        b = store.read_json(store.path("exports", "finance-bundle.json"))
+        self.assertEqual((len(b["accounts"]), b["accounts"][0]["balance"], len(b["transactions"])), (1, 250.5, 1))
+
+    def test_scheduled_refresh_without_keys_is_a_quiet_no_op(self):
+        from pipeline import run
+        res = run.run_refresh(notify_on_failure=True)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["skipped"], "Plaid is not set up")
+        self.assertNotIn("last_success", store.read_json(store.path("status.json")))   # not a success, not a failure
+
+    def test_session_says_plaid_not_configured(self):
+        srv = service.Server(0, app_dir=tempfile.mkdtemp())
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=10)
+            c.request("GET", "/api/session")
+            self.assertFalse(json.loads(c.getresponse().read())["configured"])
+        finally:
+            srv.shutdown(); srv.server_close()
+
+
 class Schedule(unittest.TestCase):
     def test_plist_runs_the_pipeline_three_times_a_day(self):
         d = plistlib.loads(plistlib.dumps(schedule.plist(python="/usr/bin/python3", repo="/r", logs="/l")))

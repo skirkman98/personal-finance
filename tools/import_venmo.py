@@ -15,6 +15,7 @@ import csv
 import glob
 import os
 import sys
+from collections import Counter
 from datetime import date
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -48,6 +49,8 @@ def read_statements(folder):
 def main(apply):
     folder = store.path("imports", "venmo")
     rows = read_statements(folder)
+    names = Counter(n for r in rows for n in (r["from"], r["to"]) if n)
+    owner = names.most_common(1)[0][0] if names else ""   # the account holder appears in nearly every row
     paid = [r for r in rows if r["amount"] < 0 and r["type"] in ("Payment", "Charge") and r["status"] == "Complete"
             and "Venmo balance" not in r["funding"]]
     with store.lock():
@@ -66,7 +69,7 @@ def main(apply):
                 unmatched.append(v)
                 continue
             used.add(best)
-            other = v["to"] if v["to"] and v["to"] != "Sam Kirkman" else v["from"]
+            other = v["to"] if v["to"] and v["to"] != owner else v["from"]
             matched.append((cands[best], {"source": "venmo", "counterparty": other, "note": v["note"], "venmo_id": v["id"]}))
         print("Venmo rows read: %d | bank-funded payments I paid: %d" % (len(rows), len(paid)))
         print("  matched to a ledger Venmo withdrawal: %d" % len(matched))

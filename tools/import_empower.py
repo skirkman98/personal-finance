@@ -4,7 +4,7 @@
 Adds only OUTFLOWS (deposits stay out of the ledger by policy) and only rows dated BEFORE the earliest existing ledger row
 for that account, so the overlap with Plaid and earlier CSVs is never double counted. Nothing is ever deleted.
 The account mapping lives in the data folder's config.json, not in this repo:
-    "empower_map": {"Savor One": "card:Savor", "Checking": "bank:360 Checking", ...}
+    "empower_map": {"Everyday Checking": "bank:Checking", "Travel Card": "card:Travel Visa", ...}   (name in Empower -> ledger account)
 
     python3 tools/import_empower.py FILE.csv            # dry run: prints what would be added
     python3 tools/import_empower.py FILE.csv --apply

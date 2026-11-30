@@ -26,6 +26,15 @@ def notify(title, message):
 def run_refresh(log=print, wait=True, notify_on_failure=False):
     """Plaid sync -> ledger -> categorize -> bundle. Returns {"ok", "errors", "counts"}. Raises store.Busy if wait=False and
     another process holds the data lock."""
+    try:
+        plaid_api.credentials()
+    except plaid_api.PlaidError as e:
+        if e.code != "NO_CREDENTIALS":
+            raise
+        s = store.read_json(store.path("status.json"), {}) or {}   # Plaid not set up: nothing to refresh, nothing to report
+        s.update(last_run=datetime.now().isoformat(timespec="seconds"), ok=True, plaid="not set up", errors=[])
+        store.write_json(store.path("status.json"), s, indent=1)
+        return {"ok": True, "errors": [], "counts": {}, "skipped": "Plaid is not set up"}
     with store.lock(wait=wait):
         if not plaid_api.wait_for_network():
             res = {"ok": False, "errors": [{"institution": "-", "step": "network", "code": "NETWORK",

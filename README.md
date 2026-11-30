@@ -1,55 +1,67 @@
-# Personal Finance (pipeline)
+# Household
 
-Public code, no personal data. Each household keeps its own data folder (`$HOUSEHOLD_DATA`, default
-`~/Library/Application Support/Household`): Plaid tokens, the transaction ledger, balance history and bundles.
+A private finance app for a household's own Mac. One Dock app opens three screens that share the same data:
 
-Plaid sync runs on the household's own Mac with its own Plaid account. The pipeline is **standard library only**
-(Python 3.9+, which macOS provides with the Command Line Tools). No venv, no pip.
+- **Home:** net worth at a glance, and one button to refresh from your banks.
+- **Personal Finance:** net worth over time, spending by month and category, card due dates, recurring charges, and importing bank files.
+- **Retirement Cash Flow:** how long a portfolio lasts, with taxes, Social Security, pension and a withdrawal order. It starts from the same account balances.
 
-    python3 -m pipeline setup           # Plaid client id + secret -> macOS Keychain
-    python3 -m pipeline refresh         # Plaid sync -> ledger -> categorize -> finance bundle
-    python3 -m pipeline export          # rebuild the bundle from disk
-    python3 -m pipeline ingest FILE     # add a finance bundle's transactions to the ledger
-    python3 -m pipeline import-legacy ~/Code/personal-finance   # one-time, Sam's data
+Everything runs on your computer. Your data is stored in a folder only you can read, and nothing is sent anywhere except to
+Plaid, if you choose to connect banks. There is no account, no server, and nothing to pay this project for.
 
-How history is kept (guarantees, enforced in `pipeline/ledger.py` and tested in `tests/test_invariants.py`):
-- **Manual data is never deleted.** CSV and bundle rows stay in the ledger forever. When Plaid covers the same transaction
-  (same account, same amount, date within 3 days, one to one), the manual row is marked `superseded_by` and left out of
-  totals, exports and the app. Nothing is removed, so a wrong match is recoverable.
-- **Self-healing.** Markers are recomputed from scratch on every run. If Plaid later removes the row that covered a CSV
-  row (a pending charge replaced under a new id), the CSV row counts again.
-- **Plaid history persists.** Rows Plaid has returned stay after its rolling window moves on. They go only when Plaid
-  reports them removed. Genuine repeats (two $3 swipes) are all kept.
-- **Append-only archive.** Every manual row ever ingested is also in `ledger/manual_archive.json`. Saving refuses to
-  write a ledger that is missing any archived row, and a dated backup of the ledger is kept for 60 days.
-- **No double counting between sources**, including a re-linked bank: Plaid rows from a replaced Item are covered by the
-  new Item's rows the same way.
-- Original CSV files need not be kept: the rows are the record.
-One failing institution does not stop the others, and a failed integrity check is reported as an error.
+## Install
 
-Investment transactions (buys, sells, dividends, fees, contributions) are pulled by default into
-`investments/transactions.json` and merged by Plaid's id. This matters: some institutions (Vanguard) only return a rolling
-window, so the stored history is the only copy of older rows. Set `"investment_transactions": false` in `config.json` to skip.
+On a Mac with Chrome, paste this in Terminal:
 
-Deposits (money in: paychecks, refunds, interest) are excluded by default (`include_deposits: false`), matching the original
-spend-only history. Planned: capture income, which needs transfer handling so card payments and moves between your own
-accounts do not count as income or spending, and a consistent start date because CSV history has no deposits.
+    curl -fsSL https://raw.githubusercontent.com/skirkman98/personal-finance/main/install/install.command | bash
 
-Running it (Sam's Mac, set up 2026-11-29)
-- Plaid keys are in the Keychain (`python3 -m pipeline keys` shows presence, never the value).
-- `com.household.refresh` runs `python3 -m pipeline refresh` at 06:00, 13:00 and 20:00. `com.household.service` keeps the app at
-  http://127.0.0.1:8765. Plists are in `~/Library/LaunchAgents`; logs in `~/Library/Logs/household-*.log`.
-- Data folder: `~/Library/Application Support/Household` (shortcut `~/Code/personal-finance-data`). Source files are in `imports/`.
-- `python3 -m pipeline items` checks each bank connection. `tools/import_empower.py` and `tools/import_venmo.py` load history.
+It installs a **Household** app into `~/Applications` (drag it to the Dock), a small background service, and a daily refresh. The first
+time, macOS may ask to install Apple's free Command Line Tools (they include Python). Run the command again when that finishes. Running
+it again later is always safe: it updates in place and never touches your data.
 
-Status of the build
-1. Pipeline, stdlib only, config-driven: done. Bundle output matches the original pipeline on Sam's data.
-2. Ledger, CSV and bundle ingest, history imports: done.
-3. Local service (serves the app, refresh, import, Plaid Link page, setup page): done.
-4. App service mode (Refresh from Plaid, imports through the service): done. Investment transactions view, retirement module and a
-   single app shell: not started (paused).
-5. install.command for other Macs: not started.
-Cutover from the first private pipeline (now `~/Code/personal-finance-old`): schedule and service switched 2026-11-29; the old
-folder is deprecated and still holds personal documents until they move.
+## Bringing your data in
 
-Tests: `python3 -m unittest discover -s tests`
+- **Bank files.** In Personal Finance, choose Import bank CSV. One file can hold one account, or many: pick the Account column and say
+  where each account goes. Importing the same history again is harmless, and "only add history older than what I already have" lets you
+  load a long export once without overlap. The original files are saved on your computer.
+- **Plaid (optional).** Plaid reads balances and transactions from your banks. Each household uses its own free Plaid account:
+  sign up at dashboard.plaid.com, then open Household, choose Set up Plaid, and paste your client ID and secret. They are stored in the
+  macOS Keychain. After that, Connect a bank walks you through each login, and Refresh from Plaid updates everything.
+
+## How your history is kept
+
+- A row you imported yourself is **never deleted**. If Plaid later reports the same transaction, your row is kept but counted once.
+- Every imported row is also copied to an append-only archive, and saving refuses to run if any archived row would be missing.
+- Daily backups of the ledger are kept for 60 days.
+- Plaid rows are kept after Plaid stops returning them, and only go away when Plaid says they were removed.
+
+## Privacy and security
+
+- Data lives in `~/Library/Application Support/Household`, readable only by you. Plaid keys are in the Keychain, never in a file.
+- The app is served on `127.0.0.1` only. It checks the Host header, refuses cross-site requests, sends no CORS headers, and requires a
+  per-run token on every API call, so a web page you visit cannot read your data or trigger a refresh.
+- No response ever contains a Plaid access token or secret.
+- Updates come from tagged releases of this repository, not whatever is on the main branch.
+- Uninstall: `python3 -m pipeline uninstall` from `~/Library/Application Support/Household-App/current`. It removes the app and the
+  background jobs, and leaves your data folder alone.
+
+## Layout
+
+    pipeline/    the Python service and tools (standard library only, Python 3.9+)
+    app/         the three screens (home, finance, retirement) and the shared shell
+    install/     install.command
+    tools/       history importers (Empower exports, Venmo statements) and the release script
+    tests/       python tests, JavaScript logic tests, and a browser test of the real screens
+
+## Development
+
+    python3 -m unittest discover -s tests                  # service, ledger, installer, update
+    osascript -l JavaScript tests/js/finance_core.js       # money logic (no Node needed)
+    osascript -l JavaScript tests/js/retirement_core.js    # retirement and tax logic
+    python3 tests/e2e_browser.py                           # drives the real screens in headless Chrome
+    tools/release.sh v0.2.0                                # test, tag, publish
+
+Plaid access happens through `pipeline/plaid_api.py`, which talks to Plaid's REST API directly with the standard library.
+Run `python3 -m pipeline` for the command list.
+
+Not financial advice: the retirement figures are a planning model with stated assumptions (see its Assumptions tab), not a forecast.
