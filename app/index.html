@@ -103,7 +103,7 @@ details summary{cursor:pointer;color:var(--link);font-size:12px;width:max-conten
 
 <script id="core">
 /*CORE-START*/
-var BUILD="2026-11-29.2";
+var BUILD="2026-11-29.3";
 var Core=(function(){
 var KINDS=['cash','investment','retirement','illiquid','credit','loan'];
 var ASSET_KINDS=['cash','investment','retirement','illiquid'];
@@ -408,10 +408,11 @@ function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()
 function fmtDate(s){return s?monthLabel(s.slice(0,7))+' '+(+s.slice(8,10))+', '+s.slice(0,4):'';}
 
 var TABS=[['overview','Overview'],['spending','Spending'],['cards','Cards'],['recurring','Recurring'],['data','Data']];
-var state={bundle:null,tab:'overview',period:'6',account:'all',q:'',limit:50,csv:null,msg:'',err:'',confirmForget:false};
+var state={service:null,status:null,items:[],busy:false,bundle:null,tab:'overview',period:'6',account:'all',q:'',limit:50,csv:null,msg:'',err:'',confirmForget:false};
 
 /* ---------- storage (per-device convenience; the app works without it) ---------- */
 function persist(){
+  if(state.service)return true; /* the household data folder is the source of truth; no second copy in the browser */
   try{localStorage.setItem(KEY,JSON.stringify(state.bundle));return true;}
   catch(e){state.err='This browser would not keep your data on this device. It stays until you close the page; use Save bundle to keep a copy.';return false;}
 }
@@ -432,12 +433,76 @@ function showUpdated(){
   }catch(e){}
 }
 
+/* ---------- local service (Mac): the household data folder is the source of truth ---------- */
+function api(method,path,body){
+  var o={method:method,headers:{'X-Household-Token':state.service.token}};
+  if(body!==undefined){o.headers['Content-Type']='application/json';o.body=JSON.stringify(body);}
+  return fetch(path,o).then(function(r){return r.json().then(function(j){if(!r.ok){var e=new Error(j.error||'Request failed');e.code=j.code;throw e;}return j;});});
+}
+function connectService(){
+  if(!/^(127\.0\.0\.1|localhost)$/.test(location.hostname))return Promise.resolve(false);
+  return fetch('/api/session').then(function(r){return r.ok?r.json():null;}).then(function(s){
+    if(!s||!s.token)return false;state.service={token:s.token,configured:!!s.configured};return true;}).catch(function(){return false;});
+}
+function loadFromService(msg){
+  return api('GET','/api/bundle').then(function(b){
+    var v=Core.validateBundle(b);if(!v.ok)throw new Error(v.errors.join(' '));
+    state.bundle=v.bundle;state.err='';if(msg!==undefined)state.msg=msg;
+  },function(e){if(/no bundle/.test(e.message)){state.bundle=null;}else throw e;})
+  .then(function(){return api('GET','/api/status');}).then(function(s){state.status=s.status||{};state.items=s.items||[];})
+  .catch(function(e){state.err='Could not load from the local service: '+e.message;});
+}
+var HINT={ITEM_LOGIN_REQUIRED:'needs you to log in again (Connect a bank, then Re-login)',NO_CREDENTIALS:'Plaid is not set up on this Mac yet (use Set up Plaid)',
+  BUSY:'another refresh is running; try again in a minute',NETWORK:'no connection to Plaid',INTEGRITY:'data check failed; nothing was overwritten'};
+function describeErrors(res){
+  var errs=(res&&res.errors)||[];if(!errs.length)return 'Refresh did not finish.';
+  return 'Some banks did not refresh: '+errs.map(function(e){return (e.institution&&e.institution!=='-'?e.institution+' ':'')+'('+e.step+') '+(HINT[e.code]||e.code+(e.message?': '+e.message:''));}).join('; ')+'.';
+}
+function refreshFromPlaid(){
+  if(state.busy||!state.service)return;
+  state.busy=true;state.err='';state.msg='Refreshing from Plaid...';render();
+  function fail(e){state.busy=false;state.msg='';state.err='Refresh failed: '+e.message;render();}
+  function poll(){
+    return api('GET','/api/refresh').then(function(j){
+      if(j.running){state.msg='Refreshing from Plaid... '+(j.log.length?j.log[j.log.length-1]:'');render();return new Promise(function(r){setTimeout(r,1500);}).then(poll);}
+      return finish(j.result);
+    });
+  }
+  function finish(res){
+    state.busy=false;
+    return loadFromService().then(function(){
+      if(res&&res.ok){state.msg='Refreshed from Plaid. '+(state.bundle?state.bundle.accounts.length+' accounts, '+state.bundle.transactions.length.toLocaleString('en-US')+' transactions.':'');state.err='';}
+      else{state.msg='';state.err=describeErrors(res);}
+      render();
+    });
+  }
+  api('POST','/api/refresh',{}).then(poll).catch(fail);
+}
+function postImport(accounts,txns,source,doneMsg){
+  return api('POST','/api/import',{accounts:accounts,transactions:txns,source:source||'csv'}).then(function(res){
+    return loadFromService().then(function(){
+      state.msg=doneMsg(res);render();
+    });
+  }).catch(function(e){state.msg='';state.err='Import failed: '+e.message;render();});
+}
+function lastRefreshText(){
+  var t=state.status&&state.status.last_success;if(!t)return '';
+  try{return new Date(t).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});}catch(e){return '';}
+}
+
 /* ---------- shell ---------- */
 function renderChrome(){
   var b=state.bundle;
-  $('#status').textContent=b?((b.sample?'Sample data. ':'')+b.accounts.length+' accounts, '+b.transactions.length.toLocaleString('en-US')+' transactions'+(b.generated_at?', built '+fmtDate(b.generated_at):'')+'. Stored on this device only.'):'No data loaded. Everything stays on this device.';
+  var svc=state.service,lr=lastRefreshText();
+  $('#status').textContent=svc?((b?b.accounts.length+' accounts, '+b.transactions.length.toLocaleString('en-US')+' transactions. ':'No data yet. ')+(lr?'Last refreshed '+lr+'. ':'')+'Your data lives on this Mac.')
+   :b?((b.sample?'Sample data. ':'')+b.accounts.length+' accounts, '+b.transactions.length.toLocaleString('en-US')+' transactions'+(b.generated_at?', built '+fmtDate(b.generated_at):'')+'. Stored on this device only.'):'No data loaded. Everything stays on this device.';
   var a='';
-  a+='<button data-act="open-bundle">Open bundle</button>';
+  if(svc){
+    a+=svc.configured?'<button class="primary" data-act="refresh"'+(state.busy?' disabled':'')+'>'+(state.busy?'Refreshing...':'Refresh from Plaid')+'</button>'
+      :'<button class="primary" data-act="goto-setup">Set up Plaid</button>';
+    if(svc.configured)a+='<button data-act="goto-link">Connect a bank</button>';
+    a+='<button data-act="open-bundle">Open bundle</button>';
+  }else a+='<button data-act="open-bundle">Open bundle</button>';
   a+='<button data-act="goto-data">Import bank CSV</button>';
   if(b)a+='<button data-act="save-bundle">Save bundle</button>';
   $('#actions').innerHTML=a;
@@ -456,6 +521,9 @@ function render(){
   if(state.tab==='data'&&state.csv)drawCsvPreview();
 }
 function emptyView(){
+  if(state.service)return '<section class="panel"><h2>Bring in your finances</h2><p class="muted">Connect your banks through Plaid, then refresh. Everything is stored on this Mac, and the only outside connection is to Plaid when you refresh.</p>'
+   +'<div class="row">'+(state.service.configured?'<button class="primary" data-act="goto-link">Connect a bank</button><button data-act="refresh"'+(state.busy?' disabled':'')+'>Refresh from Plaid</button>':'<button class="primary" data-act="goto-setup">Set up Plaid</button>')+'<button data-act="goto-data">Import a bank CSV</button><button data-act="open-bundle">Open a bundle</button></div>'
+   +(state.err?'<p class="err">'+esc(state.err)+'</p>':'')+'</section>';
   return '<section class="panel"><h2>Bring in your finances</h2><p class="muted">Personal Finance shows net worth, spending, card due dates and recurring charges from files on your computer. Nothing is uploaded: the data stays in this app on this device.</p>'
    +'<div class="drop" id="drop"><div><strong>Drop a finance bundle (.json) here</strong></div><div class="row" style="justify-content:center"><button class="primary" data-act="open-bundle">Open bundle</button><button data-act="goto-data">Import a bank CSV</button><button data-act="sample">Try sample data</button></div>'
    +'<div class="muted sm">No bundle yet? Download a CSV of recent transactions from your bank and use Import a bank CSV.</div></div>'
@@ -592,9 +660,10 @@ function viewData(){
    +'<p class="muted sm">A bundle is one file with accounts and transactions (format in docs/bundle-schema.md). A bank CSV is the transaction download from your bank. You can import several CSVs; repeats are skipped.</p></section>';
   if(state.csv)h+=csvPanel();
   h+='<section class="panel"><h2>Accounts</h2><p class="muted sm">Type in balances for accounts a CSV cannot give you. For cards and loans, enter the amount owed as a positive number.</p><div class="tablewrap"><table><thead><tr><th>Name</th><th>Institution</th><th>Type</th><th class="n">Balance</th><th></th></tr></thead><tbody>'
-   +b.accounts.map(function(a,i){return '<tr><td>'+esc(a.name)+'</td><td class="muted">'+esc(a.institution)+'</td><td>'+esc(Core.KIND_LABEL[a.kind])+'</td><td class="n"><input type="number" step="0.01" min="0" value="'+a.balance+'" data-bal="'+i+'" aria-label="Balance for '+esc(a.name)+'" style="width:130px;text-align:right"></td><td><button class="danger" data-del="'+i+'" aria-label="Remove '+esc(a.name)+'">Remove</button></td></tr>';}).join('')
+   +b.accounts.map(function(a,i){return '<tr><td>'+esc(a.name)+'</td><td class="muted">'+esc(a.institution)+'</td><td>'+esc(Core.KIND_LABEL[a.kind])+'</td><td class="n"><input type="number" step="0.01" min="0" value="'+a.balance+'" data-bal="'+i+'" aria-label="Balance for '+esc(a.name)+'" style="width:130px;text-align:right"'+(state.service&&!a.manual?' disabled title="This balance comes from Plaid"':'')+'></td><td>'+(state.service?(a.manual?'<span class="tag">typed in</span>':'<span class="tag">Plaid</span>'):'<button class="danger" data-del="'+i+'" aria-label="Remove '+esc(a.name)+'">Remove</button>')+'</td></tr>';}).join('')
    +'</tbody></table></div>'
    +'<h3>Add an account</h3><div class="formgrid"><label>Name<input type="text" id="na-name"></label><label>Institution<input type="text" id="na-inst"></label><label>Type<select id="na-kind">'+Core.KINDS.map(function(k){return '<option value="'+k+'">'+esc(Core.KIND_LABEL[k])+'</option>';}).join('')+'</select></label><label>Balance<input type="number" step="0.01" min="0" id="na-bal"></label></div><div><button data-act="add-account">Add account</button></div></section>';
+  if(state.service)return h+'<section class="panel"><h2>Privacy</h2><p class="muted">Your data lives in this Mac\'s Household data folder, readable only by you. Nothing is sent anywhere except to Plaid when you refresh. Imports are added to your history and never deleted; a row Plaid also has is kept but counted once.</p></section>';
   h+='<section class="panel"><h2>Privacy</h2><p class="muted">Your data is kept in this app on this device. It is not sent to a server and nothing is shared. A bundle or CSV you open is read in this window only.</p>'
    +(state.confirmForget?'<div class="row"><span class="err">This removes all data from this app. Your original files are not touched.</span><button class="danger" data-act="forget-yes">Remove everything</button><button data-act="forget-no">Keep it</button></div>':'<div><button class="danger" data-act="forget">Remove all data from this app</button></div>')+'</section>';
   return h;
@@ -625,6 +694,13 @@ function loadBundleText(text){
   var obj;try{obj=JSON.parse(text);}catch(e){state.err='That file is not valid JSON.';state.msg='';render();return;}
   var v=Core.validateBundle(obj);
   if(!v.ok){state.err=v.errors.join(' ');state.msg='';render();return;}
+  if(state.service){
+    state.msg='Importing...';render();
+    postImport(v.bundle.accounts,v.bundle.transactions,'bundle',function(res){
+      return 'Imported '+res.added.toLocaleString('en-US')+' transactions'+(res.duplicates?', '+res.duplicates+' already present':'')+(res.covered_by_plaid?', '+res.covered_by_plaid+' covered by Plaid':'')+(res.unknown_account?', '+res.unknown_account+' skipped (unknown account)':'')+'.';
+    });
+    return;
+  }
   setBundle(v.bundle,'Loaded '+v.bundle.accounts.length+' accounts and '+v.bundle.transactions.length.toLocaleString('en-US')+' transactions'+(v.skipped?' ('+v.skipped+' unreadable rows skipped)':'')+'.');
 }
 function startCsv(file){
@@ -661,6 +737,16 @@ function importCsv(){
   }
   var r=Core.normalizeCSV(c.rows,c.map,acct);
   if(!r.transactions.length){$('#csv-err').textContent='No rows could be read with these columns.';return;}
+  if(state.service){
+    var newAcct=null;
+    if(c.account==='__new'){newAcct=b.accounts.pop();}  /* undo the local push above; the service creates it */
+    state.csv=null;state.msg='Importing...';render();
+    postImport(newAcct?[newAcct]:[],r.transactions,'csv',function(res){
+      return 'Added '+res.added.toLocaleString('en-US')+' transactions'+(res.duplicates?', skipped '+res.duplicates+' already imported':'')
+        +(res.covered_by_plaid?'; '+res.covered_by_plaid+' were already covered by Plaid and are not counted twice':'')+(r.skipped?', '+r.skipped+' unreadable rows ignored':'')+'.';
+    });
+    return;
+  }
   var m=Core.mergeTransactions(b.transactions,r.transactions);
   b.transactions=m.transactions;b.generated_at=today();delete b.sample;
   state.csv=null;
@@ -676,18 +762,23 @@ function download(){
 document.addEventListener('click',function(e){
   var t=e.target.closest('[data-act],[data-tab],[data-del]');if(!t)return;
   if(t.dataset.tab){state.tab=t.dataset.tab;state.msg='';state.err='';try{location.hash=state.tab;}catch(x){}render();return;}
-  if(t.dataset.del!=null){var i=+t.dataset.del;state.bundle.accounts.splice(i,1);setBundle(state.bundle,'');return;}
+  if(t.dataset.del!=null){if(state.service)return;var i=+t.dataset.del;state.bundle.accounts.splice(i,1);setBundle(state.bundle,'');return;}
   var a=t.dataset.act;
   if(a==='open-bundle')$('#file-bundle').click();
   else if(a==='pick-csv'||a==='goto-data'){if(a==='goto-data'&&!state.bundle){$('#file-csv').click();}else if(a==='goto-data'){state.tab='data';render();$('#file-csv').click();}else $('#file-csv').click();}
   else if(a==='sample'){fetchSample();}
+  else if(a==='refresh')refreshFromPlaid();
+  else if(a==='goto-link')location.href='/link';
+  else if(a==='goto-setup')location.href='/setup';
   else if(a==='more'){state.limit+=50;drawTxnTable();}
   else if(a==='csv-import')importCsv();
   else if(a==='csv-cancel'){state.csv=null;if(state.bundle&&!state.bundle.accounts.length&&!state.bundle.transactions.length)state.bundle=null;render();}
   else if(a==='add-account'){
     var nm=($('#na-name').value||'').trim();if(!nm)return;
     var id=Core.slug(nm),n=1;while(state.bundle.accounts.some(function(x){return x.id===id;}))id=Core.slug(nm)+'-'+(++n);
-    state.bundle.accounts.push({id:id,name:nm,institution:($('#na-inst').value||'').trim(),kind:$('#na-kind').value,balance:Math.abs(+$('#na-bal').value||0),manual:true,as_of:today()});
+    var na={id:id,name:nm,institution:($('#na-inst').value||'').trim(),kind:$('#na-kind').value,balance:Math.abs(+$('#na-bal').value||0),manual:true,as_of:today()};
+    if(state.service){postImport([na],[],'csv',function(){return 'Added '+nm+'.';});return;}
+    state.bundle.accounts.push(na);
     delete state.bundle.sample;setBundle(state.bundle,'Added '+nm+'.');
   }
   else if(a==='save-bundle')download();
@@ -701,6 +792,7 @@ document.addEventListener('change',function(e){
   else if(t.id==='file-csv'&&t.files[0]){startCsv(t.files[0]);t.value='';}
   else if(t.id==='f-period'){state.period=t.value;state.limit=50;render();}
   else if(t.id==='f-account'){state.account=t.value;state.limit=50;render();}
+  else if(t.dataset&&t.dataset.bal!=null&&state.service){var sa=state.bundle.accounts[+t.dataset.bal];if(!sa.manual)return;postImport([{id:sa.id,name:sa.name,institution:sa.institution,kind:sa.kind,balance:Core.r2(Math.abs(+t.value||0)),manual:true}],[],'csv',function(){return 'Updated '+sa.name+'.';});}
   else if(t.dataset&&t.dataset.bal!=null){var a=state.bundle.accounts[+t.dataset.bal];a.balance=Core.r2(Math.abs(+t.value||0));a.as_of=today();a.manual=true;delete state.bundle.sample;persist();state.msg='Updated '+a.name+'.';render();}
   else if(state.csv&&/^m-/.test(t.id||'')){readCsvForm();render();}
 });
@@ -752,15 +844,19 @@ function sampleBundle(){
 /* ---------- boot ---------- */
 var h0=(location.hash||'').slice(1);if(TABS.some(function(t){return t[0]===h0;}))state.tab=h0;
 window.addEventListener('hashchange',function(){var h=(location.hash||'').slice(1);if(TABS.some(function(t){return t[0]===h;})&&h!==state.tab){state.tab=h;render();}});
-restore();
-/* A bundle file dropped next to this page by the refresh pipeline replaces what this device holds, but only when it is newer. */
-try{
-  if(window.__FINANCE_BUNDLE__){
-    var av=Core.validateBundle(window.__FINANCE_BUNDLE__);
-    if(av.ok&&Core.isNewerBundle(av.bundle,state.bundle)){state.bundle=av.bundle;persist();state.msg='Loaded the latest refresh ('+av.bundle.accounts.length+' accounts, '+av.bundle.transactions.length.toLocaleString('en-US')+' transactions).';}
-  }
-}catch(e){}
-showUpdated();render();
+function autoLoadFile(){
+  /* A bundle file dropped next to this page by the refresh pipeline replaces what this device holds, but only when it is newer. */
+  try{
+    if(window.__FINANCE_BUNDLE__){
+      var av=Core.validateBundle(window.__FINANCE_BUNDLE__);
+      if(av.ok&&Core.isNewerBundle(av.bundle,state.bundle)){state.bundle=av.bundle;persist();state.msg='Loaded the latest refresh ('+av.bundle.accounts.length+' accounts, '+av.bundle.transactions.length.toLocaleString('en-US')+' transactions).';}
+    }
+  }catch(e){}
+}
+if(/^(127\.0\.0\.1|localhost)$/.test(location.hostname)){
+  /* served by the local service: its data folder is the source of truth */
+  connectService().then(function(ok){if(ok)return loadFromService();restore();autoLoadFile();}).then(function(){showUpdated();render();});
+}else{restore();autoLoadFile();showUpdated();render();}
 window.__ledger={state:state,render:render,Core:Core};
 })();
 </script>
