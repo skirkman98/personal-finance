@@ -35,11 +35,21 @@ Deposits (money in: paychecks, refunds, interest) are excluded by default (`incl
 spend-only history. Planned: capture income, which needs transfer handling so card payments and moves between your own
 accounts do not count as income or spending, and a consistent start date because CSV history has no deposits.
 
-Status of the build (see the plan in the conversation that created this repo):
-1. Pipeline, stdlib only, config-driven: done. Bundle output is identical to the original pipeline on Sam's data.
-2. Ledger and bundle ingest: done. Raw-CSV inbox folder: not yet (the app's CSV importer will post to the service).
-3. Local service (serve the app, /refresh, /bundle, Link page, setup screen): next.
-4. App: Refresh and Connect buttons, merge on load, retirement reads the bundle: after 3.
-5. install.command for other Macs: last.
+Running it (Sam's Mac, set up 2026-11-29)
+- Plaid keys are in the Keychain (`python3 -m pipeline keys` shows presence, never the value).
+- `com.household.refresh` runs `python3 -m pipeline refresh` at 06:00, 13:00 and 20:00. `com.household.service` keeps the app at
+  http://127.0.0.1:8765. Plists are in `~/Library/LaunchAgents`; logs in `~/Library/Logs/household-*.log`.
+- Data folder: `~/Library/Application Support/Household` (shortcut `~/Code/personal-finance-data`). Source files are in `imports/`.
+- `python3 -m pipeline items` checks each bank connection. `tools/import_empower.py` and `tools/import_venmo.py` load history.
+
+Status of the build
+1. Pipeline, stdlib only, config-driven: done. Bundle output matches the original pipeline on Sam's data.
+2. Ledger, CSV and bundle ingest, history imports: done.
+3. Local service (serves the app, refresh, import, Plaid Link page, setup page): done.
+4. App service mode (Refresh from Plaid, imports through the service): done. Investment transactions view, retirement module and a
+   single app shell: not started (paused).
+5. install.command for other Macs: not started.
+Cutover from the first private pipeline (now `~/Code/personal-finance-old`): schedule and service switched 2026-11-29; the old
+folder is deprecated and still holds personal documents until they move.
 
 Tests: `python3 -m unittest discover -s tests`
