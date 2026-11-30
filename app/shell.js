@@ -1,7 +1,15 @@
-/* Personal Finance shell: shared navigation and a tiny client for the local service. Loaded by every page the service serves.
-   window.__household.ready resolves with the session ({token, configured}) or null when the page is not served by the service. */
+/* Personal Finance shell: theme, the four tabs, and a tiny client for the local service. Loaded by every screen.
+   window.__household.ready resolves with the session ({token, configured, demo}) or null when not served by the service. */
 (function(){
   var H=window.__household={session:null};
+
+  /* Theme: follow the computer unless the person chose Light or Dark. Applied first so the page never flashes the wrong colors. */
+  var KEY='pf.theme';
+  function stored(){try{var v=localStorage.getItem(KEY);return v==='light'||v==='dark'?v:'system';}catch(e){return 'system';}}
+  function applyTheme(t){var r=document.documentElement;if(t==='light'||t==='dark')r.setAttribute('data-theme',t);else r.removeAttribute('data-theme');}
+  applyTheme(stored());
+  H.theme={get:stored,set:function(t){try{if(t==='system')localStorage.removeItem(KEY);else localStorage.setItem(KEY,t);}catch(e){}applyTheme(t);drawToggle();}};
+
   H.ready=fetch('/api/session').then(function(r){return r.ok?r.json():null;}).then(function(s){H.session=s;return s;}).catch(function(){return null;});
   H.api=function(method,url,body){
     return H.ready.then(function(s){
@@ -12,15 +20,34 @@
     });
   };
   H.bundle=function(){return H.api('GET','/api/bundle');};
-  var ITEMS=[['/','Home'],['/finance','Net Worth & Spending'],['/retirement','Retirement Planning']];
-  function mount(){
-    if(document.getElementById('hh-bar'))return;
-    var bar=document.createElement('nav');bar.id='hh-bar';bar.setAttribute('aria-label','Personal Finance');
-    var brand=document.createElement('span');brand.className='hh-brand';brand.textContent='Personal Finance';bar.appendChild(brand);
-    var here=location.pathname.replace(/\/+$/,'')||'/';
-    ITEMS.forEach(function(it){var a=document.createElement('a');a.href=it[0];a.textContent=it[1];if(it[0]===here)a.setAttribute('aria-current','page');bar.appendChild(a);});
-    document.body.insertBefore(bar,document.body.firstChild);
+
+  var ITEMS=[['/','Home'],['/networth','Net Worth'],['/spending','Spending'],['/retirement','Retirement']];
+  function path(){var p=location.pathname.replace(/\/+$/,'')||'/';return p==='/finance'?'/networth':p;}
+  function drawToggle(){
+    var box=document.getElementById('hh-theme');if(!box)return;
+    var cur=stored();box.textContent='';
+    [['system','Auto'],['light','Light'],['dark','Dark']].forEach(function(o){
+      var b=document.createElement('button');b.type='button';b.textContent=o[1];
+      b.setAttribute('aria-pressed',String(cur===o[0]));
+      b.title=o[0]==='system'?'Match this computer\'s setting':'Always '+o[1].toLowerCase();
+      b.onclick=function(){H.theme.set(o[0]);};box.appendChild(b);
+    });
   }
-  H.ready.then(function(s){if(s)mount();});   /* only inside the Personal Finance app: no bar on a plain web copy */
-  var l=document.createElement('link');l.rel='stylesheet';l.href='/shell.css';document.head.appendChild(l);
+  function mount(s){
+    if(document.getElementById('hh-bar'))return;
+    var bar=document.createElement('header');bar.id='hh-bar';
+    var inn=document.createElement('nav');inn.className='hh-in';inn.setAttribute('aria-label','Personal Finance');
+    var brand=document.createElement('span');brand.className='hh-brand';brand.textContent='Personal Finance';inn.appendChild(brand);
+    ITEMS.forEach(function(it){var a=document.createElement('a');a.href=it[0];a.textContent=it[1];if(it[0]===path())a.setAttribute('aria-current','page');inn.appendChild(a);});
+    var sp=document.createElement('span');sp.className='hh-sp';inn.appendChild(sp);
+    if(s&&s.demo){
+      var d=document.createElement('span');d.className='hh-demo';d.textContent='Demo data';
+      var x=document.createElement('button');x.type='button';x.textContent='Exit demo';
+      x.onclick=function(){H.api('POST','/api/demo',{on:false}).then(function(){location.href='/';});};
+      d.appendChild(x);inn.appendChild(d);
+    }
+    var t=document.createElement('div');t.id='hh-theme';t.className='hh-theme';t.setAttribute('role','group');t.setAttribute('aria-label','Appearance');inn.appendChild(t);
+    bar.appendChild(inn);document.body.insertBefore(bar,document.body.firstChild);drawToggle();
+  }
+  H.ready.then(function(s){if(s)mount(s);});   /* only inside the Personal Finance app: no bar on a plain web copy */
 })();

@@ -101,7 +101,7 @@ def fetch(tag, log=print):
         with open(tgz, "wb") as f:
             f.write(_get("%s/%s.tar.gz" % (archive_base(), tag)))
         top = _safe_extract(tgz, os.path.join(work, "x"))
-        for need in ("pipeline/__main__.py", "app/home.html", "app/finance.html", "app/retirement.html", "VERSION"):
+        for need in ("pipeline/__main__.py", "app/finance.html", "app/retirement.html", "app/ui.css", "app/shell.js", "VERSION"):
             if not os.path.exists(os.path.join(top, need)):
                 raise RuntimeError("release is missing %s" % need)
         os.replace(top, final)

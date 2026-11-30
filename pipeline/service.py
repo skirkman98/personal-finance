@@ -25,7 +25,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 APP = os.path.join(os.path.dirname(HERE), "app")
 MAX_BODY = 40 * 1024 * 1024
-PAGES = {"/": "home.html", "/finance": "finance.html", "/retirement": "retirement.html"}  # the three screens of the app
+PAGES = {"/": "finance.html", "/networth": "finance.html", "/spending": "finance.html", "/finance": "finance.html",
+         "/retirement": "retirement.html"}  # the four tabs: Home, Net Worth and Spending are one page that reads its tab from the address
 TYPES = {".html": "text/html; charset=utf-8", ".webmanifest": "application/manifest+json", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
          ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon"}
 
@@ -67,6 +68,7 @@ class Server(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Handler)
         self.port, self.app_dir = self.server_address[1], app_dir
         self.token = secrets.token_urlsafe(32)
+        self.demo = False   # in memory only: a restart always returns to the real data
         self.refresh = Refresh(runner or (lambda log: run.run_refresh(log, wait=False)))
 
 
@@ -189,13 +191,16 @@ class Handler(BaseHTTPRequestHandler):
                 configured = True
             except plaid_api.PlaidError:
                 configured = False
-            return self._send(200, {"token": self.server.token, "configured": configured, "version": __version__})
+            return self._send(200, {"token": self.server.token, "configured": configured, "version": __version__, "demo": self.server.demo})
         if path == "/api/status":
             return self._send(200, {"status": store.read_json(store.path("status.json"), {}) or {},
                                     "refresh": self.server.refresh.state(), "items": linking.local_items()})
         if path == "/api/refresh":
             return self._send(200, self.server.refresh.state())
         if path == "/api/bundle":
+            if self.server.demo:   # made-up accounts for exploring; the real data is never read or changed
+                b = store.read_json(os.path.join(self.server.app_dir, "sample", "sample-bundle.json"))
+                return self._send(200, b) if b else self._err(404, "no demo data installed")
             b = store.read_json(store.path("exports", "finance-bundle.json"))
             if b is None:
                 return self._err(404, "no bundle yet; run a refresh")
@@ -205,6 +210,11 @@ class Handler(BaseHTTPRequestHandler):
         self._err(404, "not found")
 
     def _api_post(self, path, body):
+        if path == "/api/demo":
+            self.server.demo = bool(body.get("on"))
+            return self._send(200, {"demo": self.server.demo})
+        if self.server.demo and path in ("/api/refresh", "/api/import", "/api/link/token", "/api/link/exchange", "/api/setup"):
+            return self._err(409, "You are exploring demo data. Exit the demo first.", code="DEMO")
         if path == "/api/refresh":
             started = self.server.refresh.start()
             return self._send(202 if started else 200, dict(self.server.refresh.state(), started=started))

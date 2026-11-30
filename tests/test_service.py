@@ -70,9 +70,13 @@ class Base(unittest.TestCase):
         self.stored = []
         plaid_api.save_credentials = lambda c, s, e="trial": self.stored.append((c, s, e))
         app = tempfile.mkdtemp()
-        for page in ("home.html", "finance.html", "retirement.html", "shell.js"):
+        for page in ("finance.html", "retirement.html", "shell.js"):
             with open(os.path.join(app, page), "w") as f:
                 f.write("<html>app</html>" if page.endswith(".html") else "/*shell*/")
+        os.makedirs(os.path.join(app, "sample"))
+        with open(os.path.join(app, "sample", "sample-bundle.json"), "w") as f:
+            json.dump({"format": "finance-bundle", "version": 1, "sample": True,
+                       "accounts": [{"id": "demo-a", "name": "Demo", "kind": "cash", "balance": 5}], "transactions": []}, f)
         self.srv = service.Server(0, app_dir=app, runner=self.runner)
         self.port = self.srv.port
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
@@ -160,11 +164,11 @@ class Security(Base):
         self.assertNotIn("plaid.com", app["Content-Security-Policy"].split("script-src")[1].split(";")[0])
         self.assertIn("https://cdn.plaid.com", link["Content-Security-Policy"])
 
-    def test_serves_the_three_screens_and_shell(self):
-        for path in ("/", "/finance", "/retirement", "/finance/", "/shell.js"):
+    def test_serves_the_four_tabs_and_shell(self):
+        for path in ("/", "/networth", "/spending", "/retirement", "/finance", "/networth/", "/shell.js"):
             st, data, _ = self.raw("GET", path)
             self.assertEqual(st, 200, path)
-        self.assertEqual(self.raw("GET", "/home.html")[0], 200)
+        self.assertEqual(self.raw("GET", "/home.html")[0], 404)   # Home is the root of the same page now
         self.assertEqual(self.raw("GET", "/nope")[0], 404)
 
 
@@ -333,6 +337,32 @@ class Setup(Base):
     def test_missing_fields_rejected(self):
         self.assertEqual(self.req("POST", "/api/setup", {"client_id": "x"})[0], 400)
         self.assertEqual(self.req("POST", "/api/setup", {"client_id": "x", "secret": "y", "env": "moon"})[0], 400)
+
+
+class DemoMode(Base):
+    def test_demo_swaps_in_made_up_data_everywhere_and_blocks_changes(self):
+        self.req("POST", "/api/refresh", {}); self.wait_refresh()
+        real = self.req("GET", "/api/bundle")[1]
+        self.assertEqual(self.req("GET", "/api/session", token=False)[1]["demo"], False)
+        self.assertEqual(self.req("POST", "/api/demo", {"on": True})[1], {"demo": True})
+        self.assertEqual(self.req("GET", "/api/session", token=False)[1]["demo"], True)
+        demo = self.req("GET", "/api/bundle")[1]
+        self.assertTrue(demo.get("sample"))
+        self.assertNotEqual(demo["accounts"], real["accounts"])
+        for path, body in (("/api/refresh", {}), ("/api/import", {"accounts": [], "transactions": []}), ("/api/link/token", {"kind": "bank"}),
+                           ("/api/setup", {"client_id": "x", "secret": "y"})):
+            st, j, _ = self.req("POST", path, body)
+            self.assertEqual((st, j.get("code")), (409, "DEMO"), path)
+        self.req("POST", "/api/demo", {"on": False})
+        self.assertEqual(self.req("GET", "/api/bundle")[1]["accounts"], real["accounts"])    # the real data was never touched
+        self.assertEqual(self.req("POST", "/api/import", {"accounts": [], "transactions": []})[0], 200)
+
+    def test_demo_needs_the_token_and_does_not_survive_a_restart(self):
+        self.assertEqual(self.raw("POST", "/api/demo", {"on": True})[0], 403)
+        self.req("POST", "/api/demo", {"on": True})
+        fresh = service.Server(0, app_dir=self.srv.app_dir)
+        self.assertFalse(fresh.demo)
+        fresh.server_close()
 
 
 class NoPlaidHousehold(unittest.TestCase):

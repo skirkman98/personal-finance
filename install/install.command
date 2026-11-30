@@ -35,7 +35,7 @@ if [ ! -d "$DEST" ]; then
   curl -fsSL --max-time 120 "$ARCHIVE/$TAG.tar.gz" -o "$WORK/release.tar.gz"
   mkdir "$WORK/x"
   tar -xzf "$WORK/release.tar.gz" -C "$WORK/x" --strip-components 1
-  for need in pipeline/__main__.py app/home.html VERSION; do
+  for need in pipeline/__main__.py app/finance.html app/retirement.html app/ui.css VERSION; do
     [ -e "$WORK/x/$need" ] || { say "The download is incomplete ($need is missing). Try again."; exit 1; }
   done
   mv "$WORK/x" "$DEST"

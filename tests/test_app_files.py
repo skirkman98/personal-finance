@@ -5,7 +5,7 @@ import struct
 import unittest
 
 APP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app")
-PAGES = ("home.html", "finance.html", "retirement.html")
+PAGES = ("finance.html", "retirement.html")   # finance.html serves Home, Net Worth and Spending
 
 
 def png_size(path):
@@ -38,9 +38,9 @@ class Installable(unittest.TestCase):
             self.assertIn('content="Personal Finance"', html, page)
 
     def test_home_offers_the_dock_steps_and_the_open_in_safari_button(self):
-        with open(os.path.join(APP, "home.html")) as f:
+        with open(os.path.join(APP, "finance.html")) as f:
             html = f.read()
-        for needle in ("Put Personal Finance in your Dock", "Add to Dock", 'id="b-safari"', "/api/open-in-safari"):
+        for needle in ("Put Personal Finance in your Dock", "Add to Dock", 'id="b-safari"', "/api/open-in-safari", "Explore with demo data"):
             self.assertIn(needle, html)
 
 

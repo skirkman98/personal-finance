@@ -6,7 +6,7 @@ import unittest
 
 from pipeline import update
 
-NEEDED = ["pipeline/__main__.py", "app/home.html", "app/finance.html", "app/retirement.html", "VERSION"]
+NEEDED = ["pipeline/__main__.py", "app/finance.html", "app/retirement.html", "app/ui.css", "app/shell.js", "VERSION"]
 
 
 def make_release(base, tag, files=None, extra=None):
@@ -39,7 +39,7 @@ class UpdateTests(unittest.TestCase):
         make_release(self.base, "v0.2.0")
         self.assertEqual(update.update(log=lambda *_: None), "updated v0.2.0")
         self.assertEqual(update.installed_tag(), "v0.2.0")
-        self.assertTrue(os.path.exists(os.path.join(self.home, "current", "app", "home.html")))
+        self.assertTrue(os.path.exists(os.path.join(self.home, "current", "app", "finance.html")))
         self.assertTrue(update.update().startswith("up to date"))
 
     def test_check_only_changes_nothing(self):

@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-HARNESS = r"""<!doctype html><meta charset=utf-8><body><iframe id=f src="/finance" style="width:1000px;height:900px"></iframe><pre id=out></pre><script>
+HARNESS = r"""<!doctype html><meta charset=utf-8><body><iframe id=f src="/" style="width:1000px;height:900px"></iframe><pre id=out></pre><script>
 (async function(){
  var out={};var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms);});};
  var f=document.getElementById('f');await new Promise(function(r){f.onload=r;});
@@ -25,8 +25,8 @@ HARNESS = r"""<!doctype html><meta charset=utf-8><body><iframe id=f src="/financ
  function S(){return w.__ledger.state;}
  try{
   out.service=await until(function(){return w.__ledger&&S().service;});
-  await until(function(){return d.querySelector('#actions button');});
-  out.buttons=[].map.call(d.querySelectorAll('#actions button'),function(b){return b.textContent;});
+  await until(function(){return d.querySelector('#view [data-act]');});
+  out.buttons=[].map.call(d.querySelectorAll('#view button'),function(b){return b.textContent;});
   out.emptyView=d.querySelector('#view').textContent.slice(0,50);
   // 1. Refresh from Plaid
   d.querySelector('[data-act=refresh]').click();
@@ -69,6 +69,53 @@ HARNESS = r"""<!doctype html><meta charset=utf-8><body><iframe id=f src="/financ
   await until(function(){return /^Added \d+ transactions across/.test(S().msg)||S().err;});
   out.multiAfter={msg:S().msg,err:S().err,merchants:S().bundle.transactions.map(function(t){return t.merchant;}).sort(),
     cardA:(S().bundle.accounts.filter(function(a){return a.name==='Card A';})[0]||{}).kind};
+
+  // 6. every tab, measured: same bar, same sizes, and no data-entry buttons anywhere but Home
+  async function visit(path,ready){f.src=path;await new Promise(function(r){f.onload=r;});w=f.contentWindow;d=f.contentDocument;await until(function(){try{return d.querySelector('#hh-bar nav a')&&ready(d);}catch(e){return false;}});await sleep(300);}
+  function metrics(){
+    var cs=function(el){return el?w.getComputedStyle(el):null;};
+    var btn=d.querySelector('#view button, .vbar button'),h2=d.querySelector('#view h2, h2'),tb=d.querySelector('.t b'),card=d.querySelector('.card, .panel');
+    return {nav:[].map.call(d.querySelectorAll('#hh-bar nav a'),function(a){return a.textContent+(a.getAttribute('aria-current')?'*':'');}),
+      body:[cs(d.body).fontSize,cs(d.body).backgroundColor],btn:btn?[cs(btn).minHeight,cs(btn).borderTopWidth]:null,h2:h2?cs(h2).fontSize:null,tile:tb?cs(tb).fontSize:null,
+      card:card?[cs(card).borderTopLeftRadius,cs(card).paddingTop]:null,
+      dataButtons:[].filter.call(d.querySelectorAll('button,a.btn'),function(b){return /Refresh from Plaid|Connect a bank|Import bank files|Open a bundle file|Set up Plaid|Explore with demo/.test(b.textContent);}).map(function(b){return b.textContent;})};
+  }
+  out.pages={};
+  await visit('/',function(dd){return dd.querySelector('#view .card');});out.pages.home=metrics();
+  await visit('/networth',function(dd){return dd.querySelector('#view .hero');});out.pages.networth=metrics();
+  await visit('/spending',function(dd){return dd.querySelector('#view .filters');});out.pages.spending=metrics();
+  await visit('/retirement',function(dd){return dd.querySelector('#nav button');});out.pages.retirement=metrics();
+  // 7. theme: follows the computer, can be forced, and the choice carries to other screens
+  out.theme={auto:d.documentElement.getAttribute('data-theme')};
+  var darkBtn=[].filter.call(d.querySelectorAll('#hh-theme button'),function(b){return b.textContent==='Dark';})[0];darkBtn.click();await sleep(200);
+  out.theme.dark={attr:d.documentElement.getAttribute('data-theme'),bg:w.getComputedStyle(d.body).backgroundColor,pressed:[].filter.call(d.querySelectorAll('#hh-theme button'),function(b){return b.textContent==='Dark';})[0].getAttribute('aria-pressed')};
+  await visit('/networth',function(dd){return dd.querySelector('#view .hero');});
+  out.theme.carried={attr:d.documentElement.getAttribute('data-theme'),bg:w.getComputedStyle(d.body).backgroundColor};
+  var lightBtn=[].filter.call(d.querySelectorAll('#hh-theme button'),function(b){return b.textContent==='Light';})[0];lightBtn.click();await sleep(200);
+  out.theme.light={attr:d.documentElement.getAttribute('data-theme'),bg:w.getComputedStyle(d.body).backgroundColor};
+  [].filter.call(d.querySelectorAll('#hh-theme button'),function(b){return b.textContent==='Auto';})[0].click();await sleep(200);
+  out.theme.autoAgain=d.documentElement.getAttribute('data-theme');
+  // 8. Retirement: each person's Social Security and pension get their own color
+  await visit('/retirement',function(dd){return dd.querySelector('#nav button');});
+  w.doc.people[0].name='Alex';w.doc.people[0].ssMo=3000;w.doc.people[0].ssStart=0;w.doc.people[1].name='Pat';w.doc.people[1].ssMo=2000;w.doc.people[1].ssStart=2;w.doc.people[1].pen=1500;w.doc.people[0].pen=900;
+  w.doc.ctl.ssOn=true;w.doc.accts=[{id:'a',name:'Brokerage',owner:0,type:'taxable',bal:600000,basis:null,deadline:null,inc:true}];
+  w.renderAll();[].filter.call(d.querySelectorAll('#nav button'),function(b){return /Results/.test(b.textContent);})[0].click();await sleep(300);
+  var chips=[].map.call(d.querySelector('#tab-results .pl').querySelectorAll('i'),function(i){return w.getComputedStyle(i).backgroundColor;});
+  var labels=[].map.call(d.querySelector('#tab-results .pl').querySelectorAll('span'),function(x){return x.textContent;});
+  out.people={labels:labels,distinct:chips.filter(function(c,i){return chips.indexOf(c)===i;}).length,count:chips.length};
+  [].filter.call(d.querySelectorAll('#nav button'),function(b){return /Household/.test(b.textContent);})[0].click();await sleep(300);
+  out.people.chipsOnHousehold=d.querySelectorAll('#tab-household i.chip').length;
+  // 9. demo: the whole app shows made-up data, nothing can change, and exiting restores the real data
+  await visit('/',function(dd){return dd.querySelector('#view .card');});
+  var again=new Promise(function(r){f.onload=r;});
+  [].filter.call(d.querySelectorAll('button'),function(b){return /Explore with demo/.test(b.textContent);})[0].click();
+  await again;w=f.contentWindow;d=f.contentDocument;await until(function(){try{return d.querySelector('#hh-bar .hh-demo')&&d.querySelector('#view .card');}catch(e){return false;}});await sleep(300);
+  out.demo={badge:!!d.querySelector('#hh-bar .hh-demo'),home:d.querySelector('#view').textContent.slice(0,60),importBtn:[].some.call(d.querySelectorAll('button'),function(b){return /Import bank files/.test(b.textContent);})};
+  await visit('/networth',function(dd){return dd.querySelector('#view .hero');});out.demo.nw=d.querySelector('#view .hero .v').textContent;
+  var back=new Promise(function(r){f.onload=r;});
+  d.querySelector('#hh-bar .hh-demo button').click();
+  await back;w=f.contentWindow;d=f.contentDocument;await until(function(){try{return d.querySelector('#hh-bar nav a')&&d.querySelector('#view .card');}catch(e){return false;}});await sleep(300);
+  out.demo.after={badge:!!d.querySelector('#hh-bar .hh-demo')};
  }catch(e){out.exception=String(e);}
  document.getElementById('out').textContent=JSON.stringify(out);document.title='done';
 })();
@@ -87,8 +134,9 @@ def main():
     fake = ts.FakePlaid()
     plaid_api.urlopen, plaid_api.wait_for_network, plaid_api.sleep = fake, (lambda *a, **k: True), (lambda s: None)
     app = tempfile.mkdtemp()
-    for fn in ("home.html", "finance.html", "retirement.html", "shell.js", "shell.css"):
+    for fn in ("finance.html", "retirement.html", "shell.js", "ui.css"):
         shutil.copy(os.path.join(os.path.dirname(HERE), "app", fn), app)
+    shutil.copytree(os.path.join(os.path.dirname(HERE), "app", "sample"), os.path.join(app, "sample"))
     with open(os.path.join(app, "harness.html"), "w") as f:
         f.write(HARNESS)
     srv = service.Server(0, app_dir=app)
@@ -134,6 +182,33 @@ def main():
     check("new account created as a credit card", out["multiAfter"]["cardA"], "credit")
     up = os.path.join(os.environ["HOUSEHOLD_DATA"], "imports", "uploads")
     check("the original files were saved locally", len(os.listdir(up)) >= 2 if os.path.isdir(up) else 0, True)
+
+    P = out["pages"]
+    check("the same four tabs on every screen, current one marked",
+          [P[k]["nav"] for k in ("home", "networth", "spending", "retirement")],
+          [["Home*", "Net Worth", "Spending", "Retirement"], ["Home", "Net Worth*", "Spending", "Retirement"],
+           ["Home", "Net Worth", "Spending*", "Retirement"], ["Home", "Net Worth", "Spending", "Retirement*"]])
+    check("bringing data in lives only on Home",
+          (bool(P["home"]["dataButtons"]), P["networth"]["dataButtons"], P["spending"]["dataButtons"], P["retirement"]["dataButtons"]), (True, [], [], []))
+    check("same page background and 16px body text on every tab", len({tuple(P[k]["body"]) for k in P}), 1)
+    check("buttons are the same size on every tab that has them", {tuple(P[k]["btn"]) for k in P if P[k]["btn"]}, {("40px", "2px")})
+    check("section titles are the same size on every tab", {P[k]["h2"] for k in P if P[k]["h2"]}, {"16px"})
+    check("tile numbers are the same size on every tab", {P[k]["tile"] for k in P if P[k]["tile"]}, {"24px"})
+    check("cards share one radius and padding", {tuple(P[k]["card"]) for k in P if P[k]["card"]}, {("10px", "16px")})
+    T = out["theme"]
+    check("theme starts on the computer's setting", T["auto"], None)
+    check("choosing Dark switches the page, marks the button, and carries to other tabs",
+          (T["dark"]["attr"], T["dark"]["bg"], T["dark"]["pressed"], T["carried"]["attr"], T["carried"]["bg"]),
+          ("dark", "rgb(22, 22, 22)", "true", "dark", "rgb(22, 22, 22)"))
+    check("choosing Light forces light, and Auto returns to the computer's setting", (T["light"]["attr"], T["light"]["bg"], T["autoAgain"]), ("light", "rgb(255, 255, 255)", None))
+    G = out["people"]
+    check("each person's Social Security and pension are separate, named, distinctly colored streams",
+          (G["count"], G["distinct"], [l for l in G["labels"] if "Alex" in l or "Pat" in l]),
+          (5, 5, ["Alex: Social Security", "Pat: Social Security", "Alex: pension", "Pat: pension"]))
+    check("the Household tab shows the same colors beside each person's Social Security and pension", G["chipsOnHousehold"], 4)
+    D = out["demo"]
+    check("demo mode: badge on every screen, made-up numbers, no import buttons", (D["badge"], D["importBtn"], D["nw"] != ""), (True, False, True))
+    check("exiting demo removes the badge", D["after"]["badge"], False)
     print("\nALL PASSED" if not fails else "\n%d FAILED" % len(fails))
     return 1 if fails else 0
 

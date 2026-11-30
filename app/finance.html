@@ -5,103 +5,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b0b0b">
 <script src="/shell.js"></script>
-<style>
-/* Layout: one column, max 1080px. Summary first, detail below; every chart has a table twin.
-   Palette: the validated reference set (blue, orange, aqua, yellow in fixed order), neutrals one step off the surface. */
-:root{
-  --bg:#f9f9f9; --surface:#ffffff; --ink:#191919; --ink2:#666666; --grid:#e7e7e7; --axis:#c2c2c2;
-  --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --link:#1b64be; --wash:#eef5fd;
-  --good:#006c10; --crit:#c92f30; --warn:#8a5a00; --ring:rgba(11,11,11,.10);
-  --font:system-ui,-apple-system,"Segoe UI",sans-serif;
-}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747;
-  --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --link:#6aabf1; --wash:#14202e;
-  --good:#53c556; --crit:#eb6263; --warn:#fbb315; --ring:rgba(255,255,255,.10); color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747;
-  --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --link:#6aabf1; --wash:#14202e;
-  --good:#53c556; --crit:#eb6263; --warn:#fbb315; --ring:rgba(255,255,255,.10); color-scheme:dark}
-*{box-sizing:border-box}
-body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.45;
-  padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
-h1,h2,h3{margin:0;font-weight:600;text-wrap:balance}
-h1{font-size:20px} h2{font-size:15px} h3{font-size:13px;color:var(--ink2);font-weight:600}
-button,select,input{font:inherit;color:inherit}
-button{background:var(--surface);border:1px solid var(--axis);border-radius:8px;padding:6px 12px;cursor:pointer}
-button:hover{background:var(--wash)} button.primary{background:var(--s1);border-color:var(--s1);color:#fff}
-button.primary:hover{filter:brightness(.95)} button.danger{color:var(--crit)}
-button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
-select,input[type=text],input[type=number],input[type=search]{background:var(--surface);border:1px solid var(--axis);border-radius:8px;padding:6px 8px;min-width:0}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
-.brand{display:flex;flex-direction:column;gap:2px}
-.status{color:var(--ink2);font-size:12px}
-.actions{display:flex;flex-wrap:wrap;gap:8px}
-nav{display:flex;gap:4px;border-bottom:1px solid var(--grid);overflow-x:auto}
-nav button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 12px;color:var(--ink2);white-space:nowrap}
-nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--s1);font-weight:600}
-.panel{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
-.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-@media (max-width:760px){.grid2,.grid3{grid-template-columns:minmax(0,1fr)}}
-.hero{display:flex;flex-direction:column;gap:2px}
-.hero .v{font-size:clamp(44px,8vw,64px);font-weight:600;letter-spacing:-.02em;line-height:1.05}
-.muted{color:var(--ink2)} .sm{font-size:12px}
-.stat .v{font-size:22px;font-weight:600}
-.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-.filters label{display:flex;gap:6px;align-items:center;color:var(--ink2)}
-.tablewrap{overflow-x:auto}
-table{border-collapse:collapse;width:100%}
-th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--grid);white-space:nowrap}
-th{color:var(--ink2);font-weight:600;font-size:12px}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
-td.wrap{white-space:normal;min-width:160px}
-tr.group td{font-weight:600;background:var(--wash);border-bottom:0}
-.tag{font-size:11px;border:1px solid var(--axis);border-radius:999px;padding:1px 7px;color:var(--ink2);margin-left:6px}
-.pill{display:inline-flex;gap:5px;align-items:center;font-size:12px;font-weight:600}
-.pill.ok{color:var(--good)} .pill.soon{color:var(--warn)} .pill.late{color:var(--crit)}
-.seg{display:flex;gap:2px;height:28px}
-.seg>div{border-radius:4px;display:flex;align-items:center;padding-left:8px;color:#fff;font-size:12px;font-weight:600;min-width:0;overflow:hidden;white-space:nowrap}
-.seg>div.dk{color:#0b0b0b}
-.legend{display:flex;flex-wrap:wrap;gap:6px 18px}
-.legend span{display:inline-flex;gap:6px;align-items:center}
-.sw{width:10px;height:10px;border-radius:3px;display:inline-block}
-.chart{position:relative}
-.chart svg{display:block;width:100%;height:auto}
-.chart text{fill:var(--ink2);font-size:11px;font-family:var(--font)}
-.chart text.lbl{fill:var(--ink);font-weight:600}
-.chart .grid{stroke:var(--grid);stroke-width:1}
-.chart .axis{stroke:var(--axis);stroke-width:1}
-.chart .hit{fill:transparent;cursor:default}
-.chart .hit:hover+.mark,.chart .hit:focus+.mark{filter:brightness(1.12)}
-#tip{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:8px;padding:6px 9px;font-size:12px;max-width:240px;display:none}
-.hbar{display:grid;grid-template-columns:minmax(90px,170px) 1fr;gap:10px;align-items:center;padding:3px 0}
-.hbar .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hbar .tr{display:flex;align-items:center;gap:8px;min-width:0}
-.hbar .b{height:14px;background:var(--s1);border-radius:0 4px 4px 0;flex:none}
-.hbar .val{font-variant-numeric:tabular-nums;white-space:nowrap}
-details summary{cursor:pointer;color:var(--link);font-size:12px;width:max-content}
-.drop{border:1.5px dashed var(--axis);border-radius:12px;padding:28px 20px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
-.drop.over{background:var(--wash);border-color:var(--s1)}
-.note{border-left:3px solid var(--s1);padding:6px 10px;background:var(--wash);border-radius:0 8px 8px 0}
-.note.warn{border-left-color:var(--s4)}
-.msg{color:var(--good)} .err{color:var(--crit)}
-.formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.formgrid label{display:flex;flex-direction:column;gap:4px;color:var(--ink2);font-size:12px}
-.hidden-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
-.toast{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:20px;font-size:14px;font-weight:600;transition:opacity .5s;z-index:9}
-</style>
+<link rel="stylesheet" href="/ui.css">
 
-<div class="wrap" id="app">
-  <header>
-    <div class="brand"><h1>Net Worth &amp; Spending</h1><div class="status" id="status"></div></div>
-    <div class="actions" id="actions"></div>
-  </header>
-  <nav id="nav" role="tablist" aria-label="Sections"></nav>
-  <main id="view" aria-live="polite"></main>
+<div class="w" id="app">
+  <div class="ph-head"><h1 id="page-title">Home</h1><p class="sum" id="status"></p></div>
+  <main id="view" class="stack" aria-live="polite"></main>
 </div>
 <div id="tip" role="status"></div>
 <input type="file" id="file-bundle" class="hidden-input" accept=".json,application/json" tabindex="-1" aria-label="Open a finance bundle file">
@@ -436,8 +344,10 @@ function monthLabel(k,withYear){return MON[+k.slice(5,7)-1]+(withYear?' '+k.slic
 function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function fmtDate(s){return s?monthLabel(s.slice(0,7))+' '+(+s.slice(8,10))+', '+s.slice(0,4):'';}
 
-var TABS=[['overview','Overview'],['spending','Spending'],['cards','Cards'],['recurring','Recurring'],['data','Data']];
-var state={service:null,status:null,items:[],busy:false,bundle:null,tab:'overview',period:'6',account:'all',q:'',limit:50,csv:null,msg:'',err:'',confirmForget:false};
+var TABS=[['home','Home'],['networth','Net Worth'],['spending','Spending']];
+var TITLES={home:'Home',networth:'Net Worth',spending:'Spending'};
+var PATHS={'/':'home','/networth':'networth','/finance':'networth','/spending':'spending'};
+var state={service:null,status:null,items:[],busy:false,bundle:null,tab:PATHS[location.pathname.replace(/\/+$/,'')||'/']||'home',period:'6',account:'all',q:'',limit:50,csv:null,msg:'',err:'',confirmForget:false};
 
 /* ---------- storage (per-device convenience; the app works without it) ---------- */
 function persist(){
@@ -471,7 +381,7 @@ function api(method,path,body){
 function connectService(){
   if(!/^(127\.0\.0\.1|localhost)$/.test(location.hostname))return Promise.resolve(false);
   return fetch('/api/session').then(function(r){return r.ok?r.json():null;}).then(function(s){
-    if(!s||!s.token)return false;state.service={token:s.token,configured:!!s.configured};return true;}).catch(function(){return false;});
+    if(!s||!s.token)return false;state.service={token:s.token,configured:!!s.configured,demo:!!s.demo};return true;}).catch(function(){return false;});
 }
 function loadFromService(msg){
   return api('GET','/api/bundle').then(function(b){
@@ -523,46 +433,89 @@ function lastRefreshText(){
 
 /* ---------- shell ---------- */
 function renderChrome(){
-  var b=state.bundle;
-  var svc=state.service,lr=lastRefreshText();
-  $('#status').textContent=svc?((b?b.accounts.length+' accounts, '+b.transactions.length.toLocaleString('en-US')+' transactions. ':'No data yet. ')+(lr?'Last refreshed '+lr+'. ':'')+'Your data lives on this Mac.')
-   :b?((b.sample?'Sample data. ':'')+b.accounts.length+' accounts, '+b.transactions.length.toLocaleString('en-US')+' transactions'+(b.generated_at?', built '+fmtDate(b.generated_at):'')+'. Stored on this device only.'):'No data loaded. Everything stays on this device.';
-  var a='';
-  if(svc){
-    a+=svc.configured?'<button class="primary" data-act="refresh"'+(state.busy?' disabled':'')+'>'+(state.busy?'Refreshing...':'Refresh from Plaid')+'</button>'
-      :'<button class="primary" data-act="goto-setup">Set up Plaid</button>';
-    if(svc.configured)a+='<button data-act="goto-link">Connect a bank</button>';
-    a+='<button data-act="open-bundle">Open bundle</button>';
-  }else a+='<button data-act="open-bundle">Open bundle</button>';
-  a+='<button data-act="goto-data">Import bank CSV</button>';
-  if(b)a+='<button data-act="save-bundle">Save bundle</button>';
-  $('#actions').innerHTML=a;
-  $('#nav').innerHTML=TABS.map(function(t){return '<button role="tab" data-tab="'+t[0]+'" aria-selected="'+(state.tab===t[0])+'">'+t[1]+'</button>';}).join('');
-  $('#nav').hidden=!b;
+  var b=state.bundle,svc=state.service,lr=lastRefreshText(),t=TITLES[state.tab]||'Home';
+  $('#page-title').textContent=t;
+  $('#status').textContent=b?(b.accounts.length+' accounts, '+b.transactions.length.toLocaleString('en-US')+' transactions'+(svc&&lr?'. Last refreshed '+lr:'')+'.'):(svc?'No data yet.':'No data loaded.');
+  document.title=t+' · Personal Finance';
+}
+function banners(){
+  return (state.msg?'<p class="banner ok" role="status">'+esc(state.msg)+'</p>':'')+(state.err?'<p class="banner err" role="alert">'+esc(state.err)+'</p>':'');
 }
 function render(){
   renderChrome();
-  var v=$('#view');
-  if(!state.bundle){v.innerHTML=emptyView();return;}
-  var html=(state.msg?'<p class="msg">'+esc(state.msg)+'</p>':'')+(state.err?'<p class="err">'+esc(state.err)+'</p>':'');
-  if(state.bundle.sample)html+='<p class="note warn">This is made-up sample data. Open your own bundle or import a bank CSV in the Data tab to replace it.</p>';
-  html+=({overview:viewOverview,spending:viewSpending,cards:viewCards,recurring:viewRecurring,data:viewData}[state.tab]||viewOverview)();
+  var v=$('#view'),t=state.tab,html=banners();
+  if(t==='home')html+=viewHome();
+  else if(!state.bundle)html+=emptyTabView();
+  else{
+    if(state.bundle.sample&&!(state.service&&state.service.demo))html+='<p class="banner warn">This is made-up sample data. Go to Home to bring in your own.</p>';
+    html+=(t==='networth'?viewNetWorth:viewSpending)();
+  }
   v.innerHTML=html;
-  if(state.tab==='spending')drawTxnTable();
-  if(state.tab==='data'&&state.csv)drawCsvPreview();
+  if(t==='spending'&&state.bundle)drawTxnTable();
+  if(t==='home'&&state.csv)drawCsvPreview();
 }
-function emptyView(){
-  if(state.service)return '<section class="panel"><h2>Bring in your finances</h2><p class="muted">Connect your banks through Plaid, then refresh. Everything is stored on this Mac, and the only outside connection is to Plaid when you refresh.</p>'
-   +'<div class="row">'+(state.service.configured?'<button class="primary" data-act="goto-link">Connect a bank</button><button data-act="refresh"'+(state.busy?' disabled':'')+'>Refresh from Plaid</button>':'<button class="primary" data-act="goto-setup">Set up Plaid</button>')+'<button data-act="goto-data">Import a bank CSV</button><button data-act="open-bundle">Open a bundle</button></div>'
-   +(state.err?'<p class="err">'+esc(state.err)+'</p>':'')+'</section>';
-  return '<section class="panel"><h2>Bring in your finances</h2><p class="muted">Net Worth &amp; Spending shows net worth, spending, card due dates and recurring charges from files on your computer. Nothing is uploaded: the data stays in this app on this device.</p>'
-   +'<div class="drop" id="drop"><div><strong>Drop a finance bundle (.json) here</strong></div><div class="row" style="justify-content:center"><button class="primary" data-act="open-bundle">Open bundle</button><button data-act="goto-data">Import a bank CSV</button><button data-act="sample">Try sample data</button></div>'
-   +'<div class="muted sm">No bundle yet? Download a CSV of recent transactions from your bank and use Import a bank CSV.</div></div>'
-   +(state.err?'<p class="err">'+esc(state.err)+'</p>':'')+'</section>';
+/* Net Worth and Spending only show data. Bringing data in lives on Home. */
+function emptyTabView(){
+  return '<section class="empty"><b style="color:var(--fg);font-size:18px">Nothing to show yet</b><span>Bring in your accounts and transactions on Home, and this page fills in.</span><a class="btn pri" href="/">Go to Home</a></section>';
+}
+
+/* ---------- home: everything that brings data in ---------- */
+function daysAgo(iso){try{return Math.floor((Date.now()-Date.parse(iso))/86400000);}catch(e){return null;}}
+function viewHome(){
+  var b=state.bundle,svc=state.service,configured=svc&&svc.configured,demo=svc&&svc.demo,h='';
+  if(demo){
+    var dn=b?Core.netWorth(b):null;
+    return h+(dn?'<section class="card"><h2>At a glance</h2><div class="tiles"><div class="t"><b>'+money(dn.net)+'</b><span>Net worth</span></div><div class="t"><b>'+money(dn.assets)+'</b><span>Assets</span></div><div class="t"><b>'+money(dn.debts)+'</b><span>Owed</span></div><div class="t"><b>'+b.accounts.length+'</b><span>Accounts</span></div></div></section>':'')+'<section class="card"><h2>You are exploring demo data</h2><p class="muted" style="margin:0">Everything in the app is showing made-up accounts so you can look around freely. Your own data is safe and untouched, and nothing can be imported or refreshed until you exit.</p><div class="row"><button class="pri" data-act="demo-off">Exit demo</button><a class="btn" href="/networth">See Net Worth</a><a class="btn" href="/spending">See Spending</a><a class="btn" href="/retirement">Open Retirement</a></div></section>';
+  }
+  var tx=b?b.transactions.length:0,hasAcc=b&&b.accounts.length>0;
+  /* a stale refresh deserves a nudge */
+  var last=state.status&&state.status.last_success,age=last?daysAgo(last):null;
+  if(configured&&age!=null&&age>=3)h+='<p class="banner warn">Your last refresh was '+age+' days ago. Click Refresh from Plaid to bring balances and transactions up to date.</p>';
+  if(b){
+    var nw=Core.netWorth(b);
+    h+='<section class="card"><h2>At a glance</h2><div class="tiles"><div class="t"><b>'+money(nw.net)+'</b><span>Net worth</span></div><div class="t"><b>'+money(nw.assets)+'</b><span>Assets</span></div><div class="t"><b>'+money(nw.debts)+'</b><span>Owed</span></div><div class="t"><b>'+b.accounts.length+'</b><span>Accounts</span></div></div>'
+     +'<div class="row"><a class="btn" href="/networth">See Net Worth</a><a class="btn" href="/spending">See Spending</a><a class="btn" href="/retirement">Open Retirement</a></div></section>';
+  }
+  if(!(hasAcc&&tx>0)){
+    var steps=[[hasAcc,'Bring in your accounts: import a bank file, connect a bank, or type in a balance below.'],[tx>0,'Add your transactions: import bank files (one file can hold many accounts), or refresh from Plaid.'],[false,'Look at Net Worth and Spending to see where you stand.'],[false,'Open Retirement Planning and click Load my accounts.']];
+    h+='<section class="card"><h2>Getting started</h2><ol class="steps">'+steps.map(function(x){return '<li'+(x[0]?' class="done"':'')+'>'+x[1]+'</li>';}).join('')+'</ol></section>';
+  }
+  var btns='';
+  if(svc)btns+=configured?'<button class="pri" data-act="refresh"'+(state.busy?' disabled':'')+'>'+(state.busy?'Refreshing...':'Refresh from Plaid')+'</button><button data-act="goto-link">Connect a bank</button>':'<button data-act="goto-setup">Set up Plaid (optional)</button>';
+  btns+='<button'+(configured?'':' class="pri"')+' data-act="pick-csv">Import bank files</button><button data-act="open-bundle">Open a bundle file</button>';
+  if(b)btns+='<button data-act="save-bundle">Save a backup</button>';
+  if(svc)btns+='<button data-act="demo-on">Explore with demo data</button>';else if(!b)btns+='<button data-act="sample">Try sample data</button>';
+  h+='<section class="card"><h2>Bring in your data</h2><div class="row">'+btns+'</div>'
+   +'<div class="drop" id="drop"><span>Or drop a bank file (.csv) or a bundle (.json) here</span></div>'
+   +'<p class="note" style="margin:0">A bank file is the transactions download from your bank, usually under Statements or Activity. One file can hold one account or many. Importing the same history again is harmless, and your original files are kept on this computer.'+(svc?'':' Everything stays in this app on this device.')+'</p>';
+  if(state.csv)h+=csvPanel();
+  h+='</section>';
+  if(b)h+=accountsPanel();
+  if(svc)h+=dockPanel();
+  return h+privacyPanel();
+}
+function accountsPanel(){
+  var b=state.bundle;
+  return '<section class="card"><h2>Your accounts</h2><p class="muted" style="margin:0;font-size:14px">Type in balances for accounts a file cannot give you. For cards and loans, enter the amount owed as a positive number.</p><div class="tablewrap"><table><thead><tr><th>Name</th><th>Institution</th><th>Type</th><th class="n">Balance</th><th></th></tr></thead><tbody>'
+   +b.accounts.map(function(a,i){return '<tr><td>'+esc(a.name)+'</td><td class="muted">'+esc(a.institution)+'</td><td>'+esc(Core.KIND_LABEL[a.kind])+'</td><td class="n"><input type="number" step="0.01" min="0" value="'+a.balance+'" data-bal="'+i+'" aria-label="Balance for '+esc(a.name)+'" style="width:130px;text-align:right"'+(state.service&&!a.manual?' disabled title="This balance comes from Plaid"':'')+'></td><td>'+(state.service?(a.manual?'<span class="tag">typed in</span>':'<span class="tag">Plaid</span>'):'<button class="danger x" data-del="'+i+'" aria-label="Remove '+esc(a.name)+'">Remove</button>')+'</td></tr>';}).join('')
+   +'</tbody></table></div>'
+   +'<h3 style="margin-top:8px">Add an account</h3><div class="formgrid"><label>Name<input type="text" id="na-name"></label><label>Institution<input type="text" id="na-inst"></label><label>Type<select id="na-kind">'+Core.KINDS.map(function(k){return '<option value="'+k+'">'+esc(Core.KIND_LABEL[k])+'</option>';}).join('')+'</select></label><label>Balance<input type="number" step="0.01" min="0" id="na-bal"></label></div><div><button data-act="add-account">Add account</button></div></section>';
+}
+function dockPanel(){
+  return '<details class="card" id="dock"><summary>Put Personal Finance in your Dock (Safari)</summary>'
+   +'<p class="muted" style="margin:12px 0 8px">Safari can keep Personal Finance as its own app with its own icon, so one click always brings up the same window.</p>'
+   +'<ol class="steps muted" style="margin:0 0 12px"><li>Click <b>Open in Safari</b> below.</li><li>In Safari, choose <b>File, then Add to Dock</b>.</li><li>Click <b>Add</b>. Personal Finance now sits in your Dock like any other app.</li></ol>'
+   +'<div class="row"><button id="b-safari" data-act="open-safari">Open in Safari</button><span class="muted sm" id="safari-msg"></span></div></details>';
+}
+function privacyPanel(){
+  if(state.service)return '<section class="card"><h2>Privacy</h2><p class="muted" style="margin:0">Your data lives in a private folder on this Mac, readable only by you. Nothing is sent anywhere except to Plaid when you refresh. Imports are added to your history and never deleted; a row Plaid also has is kept but counted once.</p></section>';
+  return '<section class="card"><h2>Privacy</h2><p class="muted" style="margin:0">Your data is kept in this app on this device. It is not sent to a server and nothing is shared. A bundle or CSV you open is read in this window only.</p>'
+   +(state.confirmForget?'<div class="row"><span class="err">This removes all data from this app. Your original files are not touched.</span><button class="danger" data-act="forget-yes">Remove everything</button><button data-act="forget-no">Keep it</button></div>':'<div><button class="danger" data-act="forget">Remove all data from this app</button></div>')+'</section>';
 }
 
 /* ---------- overview ---------- */
 var KIND_COLOR={cash:'var(--s1)',investment:'var(--s2)',retirement:'var(--s3)',illiquid:'var(--s4)'};
+function viewNetWorth(){return viewOverview()+viewCards();}
 function viewOverview(){
   var b=state.bundle,nw=Core.netWorth(b),asOf=b.accounts.reduce(function(m,a){return a.as_of&&a.as_of>m?a.as_of:m;},'')||b.generated_at||'';
   var h='<section class="panel"><div class="hero"><h3>Net worth</h3><div class="v">'+money(nw.net)+'</div><div class="muted sm">'+(asOf?'Balances as of '+fmtDate(asOf)+'. ':'')+'Assets minus what you owe.</div></div>';
@@ -585,7 +538,7 @@ function viewOverview(){
     h+='<tr class="group"><td colspan="2">'+esc(Core.KIND_LABEL[k])+'</td><td class="n">'+(Core.DEBT_KINDS.indexOf(k)>=0?'−':'')+money(sub)+'</td></tr>';
     list.forEach(function(a){h+='<tr><td>'+esc(a.name)+(a.manual?'<span class="tag">typed in</span>':'')+'</td><td class="muted">'+esc(a.institution)+'</td><td class="n">'+(Core.DEBT_KINDS.indexOf(k)>=0?'−':'')+money(a.balance)+'</td></tr>';});
   });
-  return h+'</tbody></table></div></section>';
+  return h+'</tbody></table></div><p class="muted sm" style="margin:0">To change a typed-in balance, go to Home.</p></section>';
 }
 
 /* ---------- spending ---------- */
@@ -599,7 +552,7 @@ function viewSpending(){
    +'<label>Account <select id="f-account"><option value="all">All accounts</option>'+b.accounts.filter(function(a){return b.transactions.some(function(t){return t.account===a.id;});}).map(function(a){return '<option value="'+esc(a.id)+'"'+(state.account===a.id?' selected':'')+'>'+esc(a.name)+'</option>';}).join('')+'</select></label>'
    +'<span class="muted sm">Spending leaves out payments and transfers.</span></div>'
    +'<div class="grid3"><div class="stat"><h3>Total spent</h3><div class="v">'+money(total)+'</div></div><div class="stat"><h3>Average per month</h3><div class="v">'+money(total/nm)+'</div></div><div class="stat"><h3>Biggest category</h3><div class="v">'+esc(cats[0]?cats[0].category:'None')+'</div></div></div></section>';
-  if(!months.length)return h+'<section class="panel"><p class="muted">No transactions in this view.</p></section>';
+  if(!months.length)return h+'<section class="panel"><p class="muted">No transactions in this view. Import bank files on Home to see spending.</p></section>';
   h+='<section class="panel"><h2>Spending by month</h2><div class="chart" id="chart-months">'+colChart(months)+'</div>'
    +'<details><summary>Table view</summary><div class="tablewrap"><table><thead><tr><th>Month</th><th class="n">Spent</th></tr></thead><tbody>'+months.map(function(m){return '<tr><td>'+monthLabel(m.month,true)+'</td><td class="n">'+money(m.total)+'</td></tr>';}).join('')+'</tbody></table></div></details></section>';
   var top=cats.slice(0,9),rest=cats.slice(9),restTotal=rest.reduce(function(s,c){return s+c.total;},0),rows=top.slice();
@@ -609,8 +562,8 @@ function viewSpending(){
    +'<details><summary>Table view</summary><div class="tablewrap"><table><thead><tr><th>Category</th><th class="n">Spent</th><th class="n">Share</th><th class="n">Charges</th></tr></thead><tbody>'+cats.map(function(c){return '<tr><td>'+esc(c.category)+'</td><td class="n">'+money(c.total)+'</td><td class="n">'+(total?(c.total/total*100).toFixed(0):0)+'%</td><td class="n">'+c.count+'</td></tr>';}).join('')+'</tbody></table></div></details></section>';
   var tm=Core.topMerchants(tx,10);
   h+='<section class="panel"><h2>Top merchants</h2><div class="tablewrap"><table><thead><tr><th>Merchant</th><th class="n">Spent</th><th class="n">Charges</th></tr></thead><tbody>'+tm.map(function(m){return '<tr><td class="wrap">'+esc(m.merchant)+'</td><td class="n">'+money(m.total)+'</td><td class="n">'+m.count+'</td></tr>';}).join('')+'</tbody></table></div></section></div>';
-  h+='<section class="panel"><h2>Transactions</h2><div class="filters"><input type="search" id="f-q" placeholder="Search merchant or category" value="'+esc(state.q)+'" aria-label="Search transactions" style="min-width:220px"><span class="muted sm" id="txn-count"></span></div><div class="tablewrap"><table><thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th>Account</th><th class="n">Amount</th></tr></thead><tbody id="txn-body"></tbody></table></div><div id="txn-more"></div></section>';
-  return h;
+  h+='<section class="panel"><h2>Transactions</h2><div class="filters"><input type="search" id="f-q" placeholder="Search merchant or category" value="'+esc(state.q)+'" aria-label="Search transactions" style="min-width:min(100%,300px)"><span class="muted sm" id="txn-count"></span></div><div class="tablewrap"><table><thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th>Account</th><th class="n">Amount</th></tr></thead><tbody id="txn-body"></tbody></table></div><div id="txn-more"></div></section>';
+  return h+viewRecurring();
 }
 function drawTxnTable(){
   var b=state.bundle,tx=spendFiltered().slice().sort(function(a,c){return a.date<c.date?1:a.date>c.date?-1:0;}),q=state.q.trim().toLowerCase();
@@ -660,11 +613,11 @@ function lineChart(hs){
 function viewCards(){
   var b=state.bundle,liab={};b.liabilities.forEach(function(l){liab[l.account]=l;});
   var cards=b.accounts.filter(function(a){return a.kind==='credit';}).sort(function(x,y){return y.balance-x.balance;});
-  if(!cards.length)return '<section class="panel"><h2>Cards</h2><p class="muted">No credit cards in this data. Add one in the Data tab, or import a card CSV.</p></section>';
+  if(!cards.length)return '<section class="panel"><h2>Cards</h2><p class="muted">No credit cards in this data. Add one on Home, or import a card file there.</p></section>';
   var t=today(),owed=cards.reduce(function(s,c){return s+c.balance;},0);
   var due=cards.reduce(function(s,c){var l=liab[c.id];return s+(l&&l.next_due&&l.min_payment&&Core.daysUntil(l.next_due,t)>=0&&Core.daysUntil(l.next_due,t)<=30?l.min_payment:0);},0);
   var icon={ok:'●',soon:'▲',late:'■',none:'○'};
-  var h='<section class="panel"><div class="grid3"><div class="stat"><h3>Owed on cards</h3><div class="v">'+money(owed)+'</div></div><div class="stat"><h3>Minimums due in 30 days</h3><div class="v">'+money(due)+'</div></div><div class="stat"><h3>Cards</h3><div class="v">'+cards.length+'</div></div></div></section>';
+  var h='<section class="panel"><h2>Credit cards</h2><div class="grid3"><div class="stat"><h3>Owed on cards</h3><div class="v">'+money(owed)+'</div></div><div class="stat"><h3>Minimums due in 30 days</h3><div class="v">'+money(due)+'</div></div><div class="stat"><h3>Cards</h3><div class="v">'+cards.length+'</div></div></div></section>';
   h+='<section class="panel"><h2>Cards, APR and due dates</h2><div class="tablewrap"><table><thead><tr><th>Card</th><th class="n">Balance</th><th class="n">Limit used</th><th class="n">APR</th><th class="n">Minimum</th><th>Next due</th><th>Status</th></tr></thead><tbody>';
   cards.forEach(function(c){
     var l=liab[c.id],st=Core.dueStatus(l,t);
@@ -684,21 +637,6 @@ function viewRecurring(){
    +'</tbody></table></div><p class="muted sm">Based on the last 12 months. These are already counted in your spending.</p></section>';
 }
 
-/* ---------- data tab ---------- */
-function viewData(){
-  var b=state.bundle,h='';
-  h+='<section class="panel"><h2>Bring in data</h2><div class="row"><button data-act="open-bundle">Open bundle (.json)</button><button class="primary" data-act="pick-csv">Import bank CSV</button>'+'<button data-act="save-bundle">Save bundle</button>'+'</div>'
-   +'<p class="muted sm">A bundle is one file with accounts and transactions (format in docs/bundle-schema.md). A bank CSV is the transaction download from your bank. You can import several CSVs; repeats are skipped.</p></section>';
-  if(state.csv)h+=csvPanel();
-  h+='<section class="panel"><h2>Accounts</h2><p class="muted sm">Type in balances for accounts a CSV cannot give you. For cards and loans, enter the amount owed as a positive number.</p><div class="tablewrap"><table><thead><tr><th>Name</th><th>Institution</th><th>Type</th><th class="n">Balance</th><th></th></tr></thead><tbody>'
-   +b.accounts.map(function(a,i){return '<tr><td>'+esc(a.name)+'</td><td class="muted">'+esc(a.institution)+'</td><td>'+esc(Core.KIND_LABEL[a.kind])+'</td><td class="n"><input type="number" step="0.01" min="0" value="'+a.balance+'" data-bal="'+i+'" aria-label="Balance for '+esc(a.name)+'" style="width:130px;text-align:right"'+(state.service&&!a.manual?' disabled title="This balance comes from Plaid"':'')+'></td><td>'+(state.service?(a.manual?'<span class="tag">typed in</span>':'<span class="tag">Plaid</span>'):'<button class="danger" data-del="'+i+'" aria-label="Remove '+esc(a.name)+'">Remove</button>')+'</td></tr>';}).join('')
-   +'</tbody></table></div>'
-   +'<h3>Add an account</h3><div class="formgrid"><label>Name<input type="text" id="na-name"></label><label>Institution<input type="text" id="na-inst"></label><label>Type<select id="na-kind">'+Core.KINDS.map(function(k){return '<option value="'+k+'">'+esc(Core.KIND_LABEL[k])+'</option>';}).join('')+'</select></label><label>Balance<input type="number" step="0.01" min="0" id="na-bal"></label></div><div><button data-act="add-account">Add account</button></div></section>';
-  if(state.service)return h+'<section class="panel"><h2>Privacy</h2><p class="muted">Your data lives in a private folder on this Mac, readable only by you. Nothing is sent anywhere except to Plaid when you refresh. Imports are added to your history and never deleted; a row Plaid also has is kept but counted once.</p></section>';
-  h+='<section class="panel"><h2>Privacy</h2><p class="muted">Your data is kept in this app on this device. It is not sent to a server and nothing is shared. A bundle or CSV you open is read in this window only.</p>'
-   +(state.confirmForget?'<div class="row"><span class="err">This removes all data from this app. Your original files are not touched.</span><button class="danger" data-act="forget-yes">Remove everything</button><button data-act="forget-no">Keep it</button></div>':'<div><button class="danger" data-act="forget">Remove all data from this app</button></div>')+'</section>';
-  return h;
-}
 function defaultChoice(v){
   if(/401|\bira\b|invest|brokerage|retirement|roth|\bhsa\b|mortgage|\bloan\b/i.test(v))return {to:'skip'};
   var id=Core.matchAccountName(v,state.bundle?state.bundle.accounts:[]);
@@ -764,7 +702,7 @@ function startCsv(file){
     var first=state.bundle.accounts.filter(function(a){return a.kind==='cash'||a.kind==='credit';})[0];
     var ac=Core.guessAccountColumn(headers);
     state.csv={name:file.name,rawText:text,headers:headers,rows:body,map:map,account:first?first.id:'__new',newName:file.name.replace(/\.csv$/i,''),newKind:'credit',acctCol:ac,acctMap:{},vals:null,valsCol:-2,onlyOlder:ac>=0};
-    state.tab='data';state.err='';state.msg='';render();
+    state.err='';state.msg='';render();
   });
 }
 function readCsvForm(){
@@ -852,12 +790,14 @@ function download(){
 }
 
 document.addEventListener('click',function(e){
-  var t=e.target.closest('[data-act],[data-tab],[data-del]');if(!t)return;
-  if(t.dataset.tab){state.tab=t.dataset.tab;state.msg='';state.err='';try{location.hash=state.tab;}catch(x){}render();return;}
+  var t=e.target.closest('[data-act],[data-del]');if(!t)return;
   if(t.dataset.del!=null){if(state.service)return;var i=+t.dataset.del;state.bundle.accounts.splice(i,1);setBundle(state.bundle,'');return;}
   var a=t.dataset.act;
   if(a==='open-bundle')$('#file-bundle').click();
-  else if(a==='pick-csv'||a==='goto-data'){if(a==='goto-data'&&!state.bundle){$('#file-csv').click();}else if(a==='goto-data'){state.tab='data';render();$('#file-csv').click();}else $('#file-csv').click();}
+  else if(a==='pick-csv')$('#file-csv').click();
+  else if(a==='demo-on')api('POST','/api/demo',{on:true}).then(function(){location.reload();},function(e){state.err=e.message;render();});
+  else if(a==='demo-off')api('POST','/api/demo',{on:false}).then(function(){location.reload();},function(e){state.err=e.message;render();});
+  else if(a==='open-safari'){var sm=$('#safari-msg');sm.textContent='Opening Safari...';api('POST','/api/open-in-safari',{}).then(function(){sm.textContent='Safari is open. Choose File, then Add to Dock.';},function(e){sm.textContent='Could not open Safari: '+e.message;});}
   else if(a==='sample'){fetchSample();}
   else if(a==='refresh')refreshFromPlaid();
   else if(a==='goto-link')location.href='/link';
@@ -876,7 +816,7 @@ document.addEventListener('click',function(e){
   else if(a==='save-bundle')download();
   else if(a==='forget'){state.confirmForget=true;render();}
   else if(a==='forget-no'){state.confirmForget=false;render();}
-  else if(a==='forget-yes'){try{localStorage.removeItem(KEY);}catch(x){}state.bundle=null;state.confirmForget=false;state.msg='';state.err='';state.tab='overview';render();}
+  else if(a==='forget-yes'){try{localStorage.removeItem(KEY);}catch(x){}state.bundle=null;state.confirmForget=false;state.msg='';state.err='';state.tab='home';render();}
 });
 document.addEventListener('change',function(e){
   var t=e.target;
@@ -934,8 +874,6 @@ function sampleBundle(){
 }
 
 /* ---------- boot ---------- */
-var h0=(location.hash||'').slice(1);if(TABS.some(function(t){return t[0]===h0;}))state.tab=h0;
-window.addEventListener('hashchange',function(){var h=(location.hash||'').slice(1);if(TABS.some(function(t){return t[0]===h;})&&h!==state.tab){state.tab=h;render();}});
 function autoLoadFile(){
   /* A bundle file dropped next to this page by the refresh pipeline replaces what this device holds, but only when it is newer. */
   try{
