@@ -60,6 +60,7 @@ def cmd_ingest(path):
             have.add(t["account"])
         rows.append(dict(t, account=src))
     n = led.ingest(rows)
+    n["matched_plaid"] = len(led.reconcile())
     categorize.apply(led.rows)
     led.save()
     store.write_json(store.path("manual.json"), manual, indent=1)

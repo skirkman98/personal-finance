@@ -16,6 +16,14 @@ How history is kept: Plaid rows update or disappear when Plaid says so. CSV and 
 history older than Plaid's ~90-day backfill survives. A CSV row that Plaid already has (same account and amount, date
 within 3 days) is skipped, not double counted. One failing institution no longer stops the others.
 
+Investment transactions (buys, sells, dividends, fees, contributions) are pulled by default into
+`investments/transactions.json` and merged by Plaid's id. This matters: some institutions (Vanguard) only return a rolling
+window, so the stored history is the only copy of older rows. Set `"investment_transactions": false` in `config.json` to skip.
+
+Deposits (money in: paychecks, refunds, interest) are excluded by default (`include_deposits: false`), matching the original
+spend-only history. Planned: capture income, which needs transfer handling so card payments and moves between your own
+accounts do not count as income or spending, and a consistent start date because CSV history has no deposits.
+
 Status of the build (see the plan in the conversation that created this repo):
 1. Pipeline, stdlib only, config-driven: done. Bundle output is identical to the original pipeline on Sam's data.
 2. Ledger and bundle ingest: done. Raw-CSV inbox folder: not yet (the app's CSV importer will post to the service).

@@ -15,6 +15,7 @@ INCLUDED = [("balances-data/balance_history.json", "balances/history.json"),
             ("balances-data/liabilities_history.json", "balances/liabilities_history.json"),
             ("investments-data/holdings_snapshot.json", "investments/holdings_snapshot.json"),
             ("investments-data/holdings_history.json", "investments/holdings_history.json"),
+            ("investments-data/normalized_investment_transactions.json", "investments/transactions.json"),
             ("categorization/category_rules.csv", "rules.csv")]
 MANUAL_KIND = {"investments": "investment", "illiquid": "illiquid", "retirement": "retirement", "cash": "cash"}
 
@@ -40,13 +41,15 @@ def import_legacy(repo, log=print):
             r["pid"] = t["pid"]
         if t.get("tag"):
             r["tag"] = t["tag"]
+        if t.get("absorbed"):
+            r["absorbed"] = True
         rows.append(r)
     store.write_json(store.path("ledger", "transactions.json"), rows)
 
     spec = importlib.util.spec_from_file_location("legacy_dash", os.path.join(repo, "dashboards", "build_finance_dashboard.py"))
     dash = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(dash)
-    cfg = {"plaid_env": "trial", "include_deposits": False,
+    cfg = {"plaid_env": "trial", "include_deposits": False, "investment_transactions": True,
            "account_names": dash.NAME_OVERRIDES, "institution_names": dash.INSTITUTION_OVERRIDES}
     store.write_json(store.path("config.json"), cfg, indent=1)
     manual = store.read_json(os.path.join(repo, "dashboards", "manual_config.json"), {}).get("manual_assets", [])

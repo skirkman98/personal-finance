@@ -4,8 +4,8 @@ Row: {date, account (src), merchant, amount, category, source ("plaid"|"csv"), p
 amount: positive = money out (spending), negative = money in. Plaid and the bundle schema agree on this.
 
 Plaid rows are updated or removed by pid when Plaid says so. CSV and bundle rows never expire, which is how history
-older than Plaid's ~90-day backfill survives. When a CSV row describes a transaction Plaid already has (same account,
-same amount, date within 3 days) it is skipped instead of double counted.
+older than Plaid's ~90-day backfill survives. reconcile() removes a CSV row only when it is the same transaction as a
+Plaid row (same account, same amount, date within 3 days, one to one), so overlap is never double counted.
 """
 from datetime import date as _date, timedelta
 
@@ -93,28 +93,58 @@ class Ledger:
 
     # ---- CSV / bundle rows ----
     def ingest(self, incoming, source="csv"):
-        """Add rows from a CSV or another bundle. Never removes anything. Returns counts."""
-        n = {"added": 0, "duplicates": 0, "matched_plaid": 0}
+        """Add rows from a CSV or another bundle. Never removes anything. Call reconcile() afterwards."""
+        n = {"added": 0, "duplicates": 0}
         for t in incoming:
             row = {"date": t["date"], "account": t["account"], "merchant": t.get("merchant", ""),
                    "amount": round(float(t["amount"]), 2), "category": t.get("category") or "Other", "source": source}
+            if t.get("tag"):
+                row["tag"] = t["tag"]
             if key(row) in self.keys:
                 n["duplicates"] += 1
-                continue
-            if self._matches_plaid(row):
-                n["matched_plaid"] += 1
                 continue
             self.rows.append(row)
             self.keys.add(key(row))
             n["added"] += 1
         return n
 
-    def _matches_plaid(self, row):
-        dates = self.plaid_by_amt.get((row["account"], round(row["amount"], 2)))
-        if not dates:
-            return False
-        d = _d(row["date"])
-        return any(abs((_d(x) - d).days) <= OVERLAP_DAYS for x in dates)
+    def reconcile(self):
+        """Drop CSV/bundle rows that are the same real-world transaction as a Plaid row; keep the Plaid row.
+
+        Bank CSVs and Plaid describe one charge with different merchant text and sometimes a different posting date, so
+        match on account + amount + date within OVERLAP_DAYS, one CSV row to one Plaid row (two $3 swipes need two Plaid
+        rows). Only CSV rows dated on or after that account's first Plaid row are considered, so older history is never
+        touched. A dropped row's tag moves to its Plaid row. Idempotent: the Plaid row is marked `absorbed`. Returns the dropped rows."""
+        first = {}
+        plaid = {}
+        for r in self.rows:
+            if r.get("source") == "plaid":
+                first[r["account"]] = min(first.get(r["account"], r["date"]), r["date"])
+                if not r.get("absorbed"):  # a Plaid row that already replaced one CSV row stays spoken for
+                    plaid.setdefault((r["account"], round(r["amount"], 2)), []).append(r)
+        taken, dropped = set(), []
+        self.pairs = []  # (dropped CSV row, the Plaid row that replaced it), for callers that carry annotations over
+        for r in sorted((r for r in self.rows if r.get("source") != "plaid"), key=lambda r: r["date"]):
+            if r["account"] not in first or r["date"] < first[r["account"]]:
+                continue
+            d = _d(r["date"])
+            best, gap = None, OVERLAP_DAYS + 1
+            for p in plaid.get((r["account"], round(r["amount"], 2)), []):
+                g = abs((_d(p["date"]) - d).days)
+                if id(p) not in taken and g < gap:
+                    best, gap = p, g
+            if best is not None:
+                taken.add(id(best))
+                best["absorbed"] = True  # persisted, so a later run cannot match a second CSV row to the same Plaid row
+                if r.get("tag") and not best.get("tag"):
+                    best["tag"] = r["tag"]
+                dropped.append(r)
+                self.pairs.append((r, best))
+        if dropped:
+            gone = {id(r) for r in dropped}
+            self.rows = [r for r in self.rows if id(r) not in gone]
+            self.reindex()
+        return dropped
 
     def duplicate_groups(self):
         seen = {}

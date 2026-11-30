@@ -13,6 +13,7 @@ from . import accounts as acc, plaid_api, store
 from .categorize import apply as categorize_rows
 from .ledger import Ledger
 
+HISTORY_START = "2015-01-01"  # wide enough to catch an account's full history
 SKIP_LIABILITY_ERRORS = {"PRODUCTS_NOT_SUPPORTED", "NO_LIABILITY_ACCOUNTS", "PRODUCT_NOT_READY", "PRODUCT_NOT_ENABLED"}
 SKIP_HOLDINGS_ERRORS = {"PRODUCTS_NOT_SUPPORTED", "NO_INVESTMENT_ACCOUNTS", "PRODUCT_NOT_READY", "PRODUCT_NOT_ENABLED"}
 
@@ -114,6 +115,55 @@ def sync_holdings(creds, log, errors):
     return len(rows)
 
 
+def sync_investment_transactions(creds, log, errors):
+    """Buys, sells, dividends, fees, contributions, transfers. Not a cursor API: re-pull the whole window each run and
+    merge by Plaid's investment_transaction_id, so edits are picked up and nothing is duplicated."""
+    p = store.path("investments", "transactions.json")
+    existing = store.read_json(p, [])
+    by_pid = {t["pid"]: i for i, t in enumerate(existing)}
+    added = updated = 0
+    for fp, item in store.institutions():
+        if not acc.of_types(item["accounts"], "investment"):
+            continue
+        name = item["institution_name"]
+        try:
+            txns, secs, offset = [], {}, 0
+            while True:
+                r = plaid_api.call("/investments/transactions/get", {
+                    "access_token": item["access_token"], "start_date": HISTORY_START, "end_date": _today(),
+                    "options": {"count": 500, "offset": offset}}, creds)
+                secs.update({x["security_id"]: x for x in r.get("securities", [])})
+                txns += r["investment_transactions"]
+                offset += len(r["investment_transactions"])
+                if offset >= r["total_investment_transactions"] or not r["investment_transactions"]:
+                    break
+        except plaid_api.PlaidError as e:
+            if e.code in SKIP_HOLDINGS_ERRORS:
+                log("%s: investment transactions skipped (%s)" % (name, e.code))
+            else:
+                errors.append({"institution": name, "step": "investment_transactions", "code": e.code, "message": e.message})
+                log("%s: investment transactions FAILED (%s)" % (name, e.code))
+            continue
+        for t in txns:
+            sec = secs.get(t.get("security_id")) or {}
+            rec = {"date": t["date"], "src": acc.account_src(item["accounts"], t["account_id"]),
+                   "type": "%s/%s" % (t["type"], t["subtype"]) if t.get("subtype") else t["type"],
+                   "security": sec.get("name"), "ticker": sec.get("ticker_symbol") or sec.get("name") or t.get("security_id"),
+                   "m": t.get("name"), "amt": t["amount"], "quantity": t.get("quantity"), "price": t.get("price"),
+                   "pid": t["investment_transaction_id"]}
+            i = by_pid.get(rec["pid"])
+            if i is None:
+                existing.append(rec)
+                by_pid[rec["pid"]] = len(existing) - 1
+                added += 1
+            elif existing[i] != rec:
+                existing[i] = rec
+                updated += 1
+        log("%s: %d investment transactions" % (name, len(txns)))
+    store.write_json(p, existing)
+    return {"added": added, "updated": updated, "total": len(existing)}
+
+
 def sync_liabilities(creds, log, errors):
     rows, today = [], _today()
     for fp, item in store.institutions():
@@ -171,12 +221,18 @@ def refresh(log=print):
     errors, counts = [], {}
     ledger = Ledger.load()
     counts["transactions"] = sync_transactions(creds, ledger, cfg.get("include_deposits", False), log, errors)
+    dropped = ledger.reconcile()  # new Plaid rows may duplicate CSV history that overlaps them
+    if dropped:
+        log("reconciled: dropped %d CSV rows already covered by Plaid" % len(dropped))
+    counts["csv_rows_dropped"] = len(dropped)
     changed = categorize_rows(ledger.rows)
     ledger.save()
     counts["recategorized"] = changed
     counts["balances"] = sync_balances(creds, log, errors)
     counts["holdings"] = sync_holdings(creds, log, errors)
     counts["liabilities"] = sync_liabilities(creds, log, errors)
+    if cfg.get("investment_transactions", True):  # on by default; set false in config.json to skip
+        counts["investment_transactions"] = sync_investment_transactions(creds, log, errors)
     dup = ledger.duplicate_groups()
     if dup:
         log("note: %d groups share (date, account, amount, merchant); genuine same-day repeats or a re-link overlap" % len(dup))

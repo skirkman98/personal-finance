@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import urllib.error
 
-os.environ.setdefault("HOUSEHOLD_DATA", tempfile.mkdtemp())
+os.environ["HOUSEHOLD_DATA"] = tempfile.mkdtemp()  # always a throwaway folder: tests must never touch real data
 from pipeline import accounts, categorize, ledger, plaid_api, store  # noqa: E402
 
 CREDS = {"client_id": "id", "secret": "s", "env": "sandbox"}
@@ -141,17 +141,34 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(L.ingest(rows)["duplicates"], 1)
         self.assertEqual(len(L.rows), 1)
 
-    def test_csv_row_matching_plaid_row_is_skipped(self):
+    def test_reconcile_drops_csv_twin_of_plaid_row_and_moves_tag(self):
         L = ledger.Ledger()
         L.apply_plaid([ptx("p1", "2026-11-10", 42.0, "AMZN MKTP")], [], [], ACCTS)
-        n = L.ingest([{"date": "2026-11-12", "account": "card:Savor", "merchant": "AMAZON.COM*X", "amount": 42.0}])
-        self.assertEqual((n["matched_plaid"], n["added"]), (1, 0))
+        L.ingest([{"date": "2026-11-12", "account": "card:Savor", "merchant": "AMAZON.COM*X", "amount": 42.0, "tag": "Gifts"}])
+        dropped = L.reconcile()
+        self.assertEqual((len(dropped), len(L.rows), L.rows[0]["source"], L.rows[0].get("tag")), (1, 1, "plaid", "Gifts"))
+        self.assertEqual(len(L.reconcile()), 0)  # idempotent
 
-    def test_same_amount_far_apart_is_kept(self):
+    def test_reconcile_is_one_to_one(self):
+        L = ledger.Ledger()
+        L.apply_plaid([ptx("p1", "2026-11-10", 3.0, "MTA")], [], [], ACCTS)
+        L.ingest([{"date": "2026-11-10", "account": "card:Savor", "merchant": "MTA*NYCT PAYGO", "amount": 3.0},
+                  {"date": "2026-11-10", "account": "card:Savor", "merchant": "MTA*NYCT PAYGO 2", "amount": 3.0}])
+        self.assertEqual((len(L.reconcile()), len(L.rows)), (1, 2))  # one swipe in Plaid absorbs one CSV row only
+        self.assertEqual((len(L.reconcile()), len(L.rows)), (0, 2))  # and a rerun must not let it absorb the other
+        self.assertEqual((len(L.reconcile()), len(L.rows)), (0, 2))
+
+    def test_reconcile_never_touches_history_before_first_plaid_row(self):
         L = ledger.Ledger()
         L.apply_plaid([ptx("p1", "2026-11-10", 42.0)], [], [], ACCTS)
-        n = L.ingest([{"date": "2026-10-10", "account": "card:Savor", "merchant": "X", "amount": 42.0}])
-        self.assertEqual(n["added"], 1)
+        L.ingest([{"date": "2026-08-01", "account": "card:Savor", "merchant": "X", "amount": 42.0}])
+        self.assertEqual(len(L.reconcile()), 0)
+
+    def test_reconcile_needs_date_within_window(self):
+        L = ledger.Ledger()
+        L.apply_plaid([ptx("p1", "2026-11-10", 42.0)], [], [], ACCTS)
+        L.ingest([{"date": "2026-11-20", "account": "card:Savor", "merchant": "X", "amount": 42.0}])
+        self.assertEqual(len(L.reconcile()), 0)
 
     def test_older_csv_history_survives_when_plaid_row_removed(self):
         L = ledger.Ledger()
