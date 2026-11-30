@@ -1,30 +1,62 @@
-"""A LaunchAgent that refreshes at 06:00, 13:00 and 20:00. launchd runs a missed time when the Mac wakes."""
+"""LaunchAgents for a household Mac.
+
+  install-schedule   refresh at 06:00, 13:00 and 20:00 (launchd runs a missed time when the Mac wakes)
+  install-service    keep the local app service running at login, at http://127.0.0.1:8765
+
+Both write a plist into ~/Library/LaunchAgents and print the launchctl commands. Neither loads anything by itself.
+"""
 import os
 import plistlib
 import sys
 
-LABEL = "com.household.refresh"
+REFRESH_LABEL = "com.household.refresh"
+SERVICE_LABEL = "com.household.service"
+LABEL = REFRESH_LABEL  # kept for older callers
 HOURS = (6, 13, 20)
 
 
-def plist(python=None, repo=None, hours=HOURS, logs=None):
+def _python():
+    return "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable  # the shim survives Command Line Tools updates
+
+
+def _base(label, args, repo, logs, stem):
     repo = repo or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     logs = logs or os.path.expanduser("~/Library/Logs")
-    env = {"HOUSEHOLD_DATA": os.environ["HOUSEHOLD_DATA"]} if os.environ.get("HOUSEHOLD_DATA") else {}
-    d = {"Label": LABEL, "ProgramArguments": [python or sys.executable, "-m", "pipeline", "refresh"], "WorkingDirectory": repo,
-         "RunAtLoad": False, "StartCalendarInterval": [{"Hour": h, "Minute": 0} for h in hours],
-         "StandardOutPath": os.path.join(logs, "household-refresh.log"),
-         "StandardErrorPath": os.path.join(logs, "household-refresh.err.log")}
-    if env:
-        d["EnvironmentVariables"] = env
+    d = {"Label": label, "ProgramArguments": args, "WorkingDirectory": repo,
+         "StandardOutPath": os.path.join(logs, stem + ".log"), "StandardErrorPath": os.path.join(logs, stem + ".err.log"),
+         "EnvironmentVariables": {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}}
+    if os.environ.get("HOUSEHOLD_DATA"):
+        d["EnvironmentVariables"]["HOUSEHOLD_DATA"] = os.environ["HOUSEHOLD_DATA"]
     return d
 
 
-def install():
-    path = os.path.expanduser("~/Library/LaunchAgents/%s.plist" % LABEL)
+def plist(python=None, repo=None, hours=HOURS, logs=None):
+    d = _base(REFRESH_LABEL, [python or _python(), "-m", "pipeline", "refresh"], repo, logs, "household-refresh")
+    d["RunAtLoad"] = False
+    d["StartCalendarInterval"] = [{"Hour": h, "Minute": 0} for h in hours]
+    return d
+
+
+def service_plist(python=None, repo=None, port=8765, logs=None):
+    d = _base(SERVICE_LABEL, [python or _python(), "-m", "pipeline", "serve", "--port", str(port)], repo, logs, "household-service")
+    d["RunAtLoad"] = True
+    d["KeepAlive"] = True
+    return d
+
+
+def _write(label, data):
+    path = os.path.expanduser("~/Library/LaunchAgents/%s.plist" % label)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as f:
-        plistlib.dump(plist(), f)
+        plistlib.dump(data, f)
     print("Wrote %s (not loaded). To start it:\n  launchctl bootstrap gui/$(id -u) %s\nTo stop it:\n  launchctl bootout gui/$(id -u) %s"
           % (path, path, path))
     return 0
+
+
+def install():
+    return _write(REFRESH_LABEL, plist())
+
+
+def install_service():
+    return _write(SERVICE_LABEL, service_plist())

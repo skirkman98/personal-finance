@@ -314,6 +314,14 @@ class Schedule(unittest.TestCase):
         self.assertFalse(d["RunAtLoad"])
 
 
+class ServiceAgent(unittest.TestCase):
+    def test_service_agent_restarts_itself_and_starts_at_login(self):
+        d = plistlib.loads(plistlib.dumps(schedule.service_plist(python="/usr/bin/python3", repo="/r", port=8765, logs="/l")))
+        self.assertEqual(d["ProgramArguments"], ["/usr/bin/python3", "-m", "pipeline", "serve", "--port", "8765"])
+        self.assertTrue(d["KeepAlive"] and d["RunAtLoad"])
+        self.assertIn("/usr/bin", d["EnvironmentVariables"]["PATH"])   # `security` and `osascript` must be findable under launchd
+
+
 class Lock(unittest.TestCase):
     def test_second_holder_is_refused_not_queued_forever(self):
         seed()

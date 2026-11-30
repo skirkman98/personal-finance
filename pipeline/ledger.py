@@ -1,7 +1,7 @@
 """The per-household transaction ledger.
 
 Row: {date, account (src), merchant, amount, category, source ("plaid"|"csv"|"bundle"), pid?, item?, bank_category?, tag?,
-      superseded_by?}
+      annotation?, superseded_by?}
 amount: positive = money out (spending), negative = money in. Plaid and the bundle schema agree on this.
 
 INVARIANTS (enforced in code, covered by tests/test_invariants.py):
@@ -136,8 +136,9 @@ class Ledger:
                 old = self.rows[i]
                 new = self.plaid_row(t, account_src(accounts, t["account_id"]), item or old.get("item"))
                 new["category"] = old.get("category", "Other")
-                if old.get("tag"):
-                    new["tag"] = old["tag"]
+                for keep in ("tag", "annotation"):  # the user's own marks survive a Plaid update of the row
+                    if old.get(keep):
+                        new[keep] = old[keep]
                 self.rows[i] = new
                 n["modified"] += 1
             elif include_deposits or t["amount"] > 0:

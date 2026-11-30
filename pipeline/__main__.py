@@ -7,6 +7,7 @@
   import-legacy DIR  one-time import from the original ~/Code/personal-finance repo
   serve [--port N] [--open]  run the local service and open the app (http://127.0.0.1:8765)
   install-schedule   write the 06:00/13:00/20:00 LaunchAgent file (does not load it)
+  install-service    write the always-on app service LaunchAgent file (does not load it)
   items              health of each linked bank: errors, re-login needed, consent expiry
   status             show the last refresh result
 Data folder: $HOUSEHOLD_DATA or ~/Library/Application Support/Household
@@ -89,6 +90,8 @@ def main(argv):
         return 0
     if cmd == "install-schedule":
         return schedule.install()
+    if cmd == "install-service":
+        return schedule.install_service()
     if cmd == "items":
         return cmd_items()
     if cmd == "status":
