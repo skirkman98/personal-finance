@@ -302,7 +302,14 @@ tr.group td{font-weight:700;background:var(--wash);border-bottom:0}
 .chart .axis{stroke:var(--bd);stroke-width:1}
 .chart .hit{fill:transparent;cursor:default}
 .chart .hit:hover+.mark,.chart .hit:focus+.mark{filter:brightness(1.12)}
-#tip{position:fixed;z-index:60;pointer-events:none;background:var(--fg);color:var(--bg);border-radius:8px;padding:6px 10px;font-size:13px;max-width:260px;display:none}
+#tip{position:fixed;z-index:60;pointer-events:none;background:var(--fg);color:var(--bg);border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.35;min-width:190px;max-width:340px;display:none;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#tip .tt-h{font-weight:700;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid var(--bg)}
+#tip .tt-r{display:flex;align-items:baseline;gap:8px;padding:1px 0}
+#tip .tt-l{flex:1}
+#tip .tt-v{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#tip .tt-sw{width:10px;height:10px;border-radius:2px;flex:none;align-self:center;outline:1px solid var(--bg)}
+#tip .tt-b{font-weight:700;margin-top:4px;padding-top:5px;border-top:1px solid var(--bg)}
+#tip .tt-sub{padding-left:18px;opacity:.85;font-size:13px}
 .hbar{display:grid;grid-template-columns:minmax(90px,170px) 1fr;gap:10px;align-items:center;padding:3px 0;font-size:14px}
 .hbar .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hbar .tr{display:flex;align-items:center;gap:8px;min-width:0}
