@@ -21,7 +21,7 @@
   };
   H.bundle=function(){return H.api('GET','/api/bundle');};
 
-  var ITEMS=[['/','Home'],['/networth','Net Worth'],['/spending','Spending'],['/retirement','Retirement']];
+  var ITEMS=[['/','Home'],['/networth','Net Worth'],['/spending','Income & Spending'],['/retirement','Retirement']];
   function path(){var p=location.pathname.replace(/\/+$/,'')||'/';return p==='/finance'?'/networth':p;}
   function drawToggle(){
     var box=document.getElementById('hh-theme');if(!box)return;

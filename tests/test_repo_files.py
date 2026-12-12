@@ -39,7 +39,7 @@ class RepoFiles(unittest.TestCase):
 
     def test_the_four_tab_names_are_spelled_the_same_in_the_bar_and_the_pages(self):
         shell = text("app", "shell.js")
-        for label in ("'Home'", "'Net Worth'", "'Spending'", "'Retirement'"):
+        for label in ("'Home'", "'Net Worth'", "'Income & Spending'", "'Retirement'"):
             self.assertIn(label, shell)
         self.assertIn("Personal Finance", text("app", "manifest.webmanifest"))
 

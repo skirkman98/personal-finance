@@ -78,7 +78,7 @@ eq('bank category fallback',Core.categorize('ZZZ LLC','Gas/Automotive'),'Transit
 var sample=JSON.parse(read(root+"/app/sample/sample-bundle.json"));
 var v=Core.validateBundle(sample);
 eq('sample valid',v.ok,true);
-eq('sample counts',[v.bundle.accounts.length,v.bundle.transactions.length,v.bundle.liabilities.length],[6,584,2]);
+eq('sample counts',[v.bundle.accounts.length,v.bundle.transactions.length,v.bundle.liabilities.length],[6,612,2]);
 var nw=Core.netWorth(v.bundle);
 near('sample assets',nw.assets,162501.35);near('sample debts',nw.debts,2342.53);near('sample net',nw.net,160158.82);
 eq('reject wrong format',Core.validateBundle({format:'x'}).ok,false);
@@ -140,6 +140,24 @@ eq('two identical purchases in one file both kept',dup.added,2);
   eq('cash flow Feb',[cf[1].income,cf[1].spend,cf[1].net,cf[1].rate],[3000,70,2930,97.67]);
   eq('cash flow Jan has no rate',cf[0].rate,null);
   eq('utilization',Core.utilization([{kind:'credit',name:'X',balance:300,limit:1000},{kind:'credit',name:'Y',balance:5},{kind:'cash',name:'C',balance:9,limit:5}]),[{name:'X',balance:300,limit:1000,pct:30}]);
+})();
+
+// income by source and stock plan add-ons
+(function(){
+  var inc={sources:[{match:'ACME PAY',label:'Acme',adds:[{label:'Stock plan',amount:100,min_amount:1000}]},{match:'NEWCO',label:'Newco'}]};
+  var tx=[{date:'2026-01-15',account:'a',merchant:'ACME PAY 1',amount:-2000,category:'Income'},{date:'2026-01-20',account:'a',merchant:'Acme pay final',amount:-500,category:'Income'},
+          {date:'2026-01-31',account:'a',merchant:'Monthly Interest Paid',amount:-5,category:'Income'},{date:'2026-03-15',account:'a',merchant:'NEWCO LLC',amount:-3000,category:'Income'},
+          {date:'2026-03-16',account:'a',merchant:'Brokerage Sale',amount:-900,category:'Transfers & Payments'},{date:'2026-03-02',account:'a',merchant:'Shop',amount:50,category:'Groceries'}];
+  var is=Core.incomeBySource(tx,inc);
+  eq('income labels by size',is.labels,['Newco','Acme','Stock plan','Interest']);
+  eq('income months fill the gap',is.data.map(function(d){return d.month+(d.gap?'-gap':'');}),['2026-01','2026-02-gap','2026-03']);
+  eq('stock plan add only on regular paychecks',is.data[0].parts['Stock plan'],100);
+  eq('transfers are not income',is.data[2].total,3000);
+  var cf=Core.monthlyIncomeSpend(tx,inc);
+  eq('cash flow counts the add-on',[cf[0].income,cf[1].income,cf[1].spend],[2605,3000,50]);
+  eq('no config falls back to interest and other',Core.incomeLabel('Monthly Interest Paid',null).label+'|'+Core.incomeLabel('ZELLE FROM X',null).label,'Interest|Other income');
+  var v=Core.validateBundle({format:'finance-bundle',version:1,accounts:[{id:'a',name:'A',kind:'cash',balance:1}],transactions:[],income:{paychecks:[{label:'P',gross:100,net:70,items:[{label:'T',amount:30,kind:'bogus'}]},{label:'bad'}]}});
+  eq('bundle income is cleaned',v.ok&&v.bundle.income.paychecks.length+'|'+v.bundle.income.paychecks[0].items[0].kind,'1|other');
 })();
 
 // real bundle (optional, read locally; prints totals only)

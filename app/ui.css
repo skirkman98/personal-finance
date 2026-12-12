@@ -379,3 +379,9 @@ td,th{padding:3px 6px}
 .util .track{position:relative;flex:1;height:14px;background:var(--wash);border-radius:4px;overflow:hidden}
 .util .track .b{height:100%;border-radius:4px 0 0 4px}
 .util .mark30{position:absolute;left:30%;top:0;bottom:0;width:2px;background:var(--fg)}
+
+.pay{margin:14px 0}
+.payhd{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.paybar{display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--grid)}
+.paybar .seg{height:100%;border-right:2px solid var(--bg)}
+.paybar .seg:last-child{border-right:0}

@@ -190,8 +190,8 @@ def main():
     P = out["pages"]
     check("the same four tabs on every screen, current one marked",
           [P[k]["nav"] for k in ("home", "networth", "spending", "retirement")],
-          [["Home*", "Net Worth", "Spending", "Retirement"], ["Home", "Net Worth*", "Spending", "Retirement"],
-           ["Home", "Net Worth", "Spending*", "Retirement"], ["Home", "Net Worth", "Spending", "Retirement*"]])
+          [["Home*", "Net Worth", "Income & Spending", "Retirement"], ["Home", "Net Worth*", "Income & Spending", "Retirement"],
+           ["Home", "Net Worth", "Income & Spending*", "Retirement"], ["Home", "Net Worth", "Income & Spending", "Retirement*"]])
     check("bringing data in lives only on Home",
           (bool(P["home"]["dataButtons"]), P["networth"]["dataButtons"], P["spending"]["dataButtons"], P["retirement"]["dataButtons"]), (True, [], [], []))
     check("same page background and 16px body text on every tab", len({tuple(P[k]["body"]) for k in P}), 1)

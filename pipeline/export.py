@@ -96,7 +96,41 @@ def build():
               "accounts": accounts, "transactions": txns, "liabilities": liabilities, "history": full_hist}
     if partial_hist:
         bundle["history_partial"] = partial_hist
+    inc = _income_block(cfg.get("income"))
+    if inc:
+        bundle["income"] = inc
     return bundle, sorted(unmapped)
+
+
+def _income_block(raw):
+    """Typed-in income labels and paycheck splits from config.json. Kept to plain text and numbers so the bundle stays safe to load."""
+    if not isinstance(raw, dict):
+        return None
+    num = lambda v: round(float(v), 2)
+    out = {}
+    srcs = []
+    for r in raw.get("sources") or []:
+        if isinstance(r, dict) and r.get("match") and r.get("label"):
+            o = {"match": str(r["match"]), "label": str(r["label"])}
+            adds = [{"label": str(a["label"]), "amount": num(a["amount"]), "min_amount": num(a.get("min_amount") or 0)}
+                    for a in r.get("adds") or [] if isinstance(a, dict) and a.get("label") and a.get("amount") is not None]
+            if adds:
+                o["adds"] = adds
+            srcs.append(o)
+    if srcs:
+        out["sources"] = srcs
+    pays = []
+    for p in raw.get("paychecks") or []:
+        if isinstance(p, dict) and p.get("label") and p.get("gross") is not None and p.get("net") is not None:
+            o = {"label": str(p["label"]), "gross": num(p["gross"]), "net": num(p["net"]),
+                 "items": [{"label": str(i["label"]), "amount": num(i["amount"]), "kind": i.get("kind") if i.get("kind") in ("tax", "save", "other") else "other"}
+                           for i in p.get("items") or [] if isinstance(i, dict) and i.get("label") and i.get("amount") is not None]}
+            if p.get("estimated"):
+                o["estimated"] = True
+            pays.append(o)
+    if pays:
+        out["paychecks"] = pays
+    return out or None
 
 
 def write(log=print):
