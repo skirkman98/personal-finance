@@ -29,7 +29,10 @@ from . import __version__, export, extract, importer, installer, linking, plaid_
 
 
 def cmd_refresh():
-    res = run.run_refresh(notify_on_failure=True)
+    try:
+        res = run.run_refresh(notify_on_failure=True)
+    finally:
+        update.scheduled()   # the Safari Dock app never runs the launcher, so the daily job looks for releases too
     for e in res["errors"]:
         print("FAILED %s %s: %s %s" % (e["institution"], e["step"], e["code"], e["message"]))
     return 0 if res["ok"] else 1

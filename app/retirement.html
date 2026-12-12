@@ -256,9 +256,10 @@ function money(v){return "$"+Math.round(v).toLocaleString("en-US")}
 function mm(v){return "$"+(v/1e6).toFixed(2)+"M"}
 function loadStore(){try{var s=localStorage.getItem(KEY);if(s){var o=JSON.parse(s);if(o&&o.schema===1){store=o;store.versions=store.versions||{};store.taxMap=store.taxMap||{};}}}catch(e){}}
 function pushStore(){var H=window.__household;if(H&&H.session&&!H.session.demo)H.api("POST","/api/retirement-store",{store:store}).catch(function(){});}
-function saveStore(){var ok=false;try{localStorage.setItem(KEY,JSON.stringify(store));ok=true}catch(e){}pushStore();return ok||!!(window.__household&&window.__household.session)}
+function saveStore(){var H=window.__household;if(H&&H.session&&H.session.demo)return true;   /* demo accounts never reach real saved plans */
+ var ok=false;try{localStorage.setItem(KEY,JSON.stringify(store));ok=true}catch(e){}pushStore();return ok||!!(window.__household&&window.__household.session)}
 /* Inside Personal Finance, saved versions also live in the data folder. Merge what this browser has with what the folder has (the folder wins a name clash), then keep both in step. */
-function syncStore(){var H=window.__household;if(!H)return Promise.resolve();return H.ready.then(function(s){if(!s||s.demo)return;
+function syncStore(){var H=window.__household;if(!H)return Promise.resolve();return H.ready.then(function(s){if(!s)return;if(s.demo){store={schema:1,versions:{},def:null,taxMap:{},lastBuild:null};doc=blankDoc();cur=null;dirty=false;renderAll();return;}
  return H.api("GET","/api/retirement-store").then(function(r){var srv=r.store,changed=false;
   if(srv&&srv.versions){Object.keys(store.versions).forEach(function(n){if(!srv.versions[n]){srv.versions[n]=store.versions[n];changed=true}});
    if(!srv.def&&store.def){srv.def=store.def;changed=true}
@@ -291,7 +292,12 @@ function markDirty(){if(!dirty){dirty=true;vbar();}}
 function loadVersion(n){if(!store.versions[n])return;doc=normalizeDoc(clone(store.versions[n]));cur=n;dirty=false;confirmDel=false;saving=false;renderAll();}
 function doSave(name){
  name=(name||"").trim();if(!name)return say("Give the version a name.");
- store.versions[name]=clone(doc);cur=name;if(!saveStore())say("Could not save in this browser. Use Export to keep a copy.");else say('Saved "'+name+'".');
+ var H=window.__household;
+ if(H&&H.session){H.sameMode().then(function(same){if(same)keepVersion(name);});}else keepVersion(name);
+}
+function keepVersion(name){
+ var H=window.__household;
+ store.versions[name]=clone(doc);cur=name;if(H&&H.session&&H.session.demo)say("Demo: not saved.");else if(!saveStore())say("Could not save in this browser. Use Export to keep a copy.");else say('Saved "'+name+'".');
  dirty=false;saving=false;vbar();
 }
 function download(name,obj){
@@ -341,12 +347,13 @@ function fromHousehold(){
  if(!H)return $("fb").click();
  H.ready.then(function(sess){
   if(!sess)return $("fb").click();   /* only a plain copy of this page, outside the app, asks for a file */
-  H.bundle().then(importBundle,function(e){say("Could not load your accounts: "+e.message)});
+  H.sameMode().then(function(same){if(same)H.bundle().then(importBundle,function(e){say("Could not load your accounts: "+e.message)});});
  });
 }
 function importBundle(b){
  var v=readBundle(b);if(!v.ok)return say(v.error);
- imp={asOf:v.asOf,rows:v.accounts.map(function(a){return mapAccount(a,store.taxMap)})};tab="accts";showTab();say("Check the tax type for each account, then use it as today's position.");
+ var assets=v.accounts.filter(function(a){return a.kind!=="credit"&&a.kind!=="loan"});   /* debts are not money to draw from */
+ imp={asOf:v.asOf,rows:assets.map(function(a){return mapAccount(a,store.taxMap)})};tab="accts";showTab();say("Check the tax type for each account, then use it as today's position.");
 }
 function applyImport(){
  var keep=doc.accts.filter(function(a){return String(a.id).indexOf("manual-")===0&&!a.inc});
@@ -408,7 +415,7 @@ function renderResults(){
  $("spy").textContent="= "+money(c.spend*12)+" a year, today's dollars"+(c.spendGross?", taxes included":", after tax");
  if(!(p.spendable>0)){
   $("h1").textContent="Retirement Planning";$("sum").textContent="";
-  $("rA").innerHTML='<div class="empty">Nothing to show yet. Go to <b>Accounts</b> to load your accounts or add accounts, then fill in <b>Household</b>.</div>';$("rB").innerHTML="";return;
+  $("rA").innerHTML='<div class="empty"><p>Nothing to show yet. Go to <b>Accounts</b> to load your accounts or add accounts, then fill in <b>Household</b>.</p></div>';$("rB").innerHTML="";return;
  }
  var inf=c.infRate,res=SC.map(function(s){return run(doc,s[1])}),base=res[3];
  $("h1").textContent=mm(p.total)+" in total, spending "+money(c.spend)+" a month";

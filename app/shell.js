@@ -20,6 +20,14 @@
     });
   };
   H.bundle=function(){return H.api('GET','/api/bundle');};
+  /* Demo can be switched in another window. A page that still thinks otherwise reloads before it can mix the two. */
+  H.sameMode=function(){
+    return H.ready.then(function(s){
+      if(!s)return true;
+      return fetch('/api/session').then(function(r){return r.json();}).then(function(now){if(now.demo===s.demo)return true;location.reload();return false;},function(){return true;});
+    });
+  };
+  window.addEventListener('focus',function(){H.sameMode();});
 
   var ITEMS=[['/','Home','Home'],['/networth','Net Worth','Net Worth'],['/spending','Income & Spending','Spending'],['/retirement','Retirement','Retirement']];
   function path(){var p=location.pathname.replace(/\/+$/,'')||'/';return p==='/finance'?'/networth':p;}

@@ -54,7 +54,7 @@ def build_all(snapshots, ledger_rows, manual_history=(), imported=()):
     for g in imported or ():
         pts = sorted((p["date"], float(p["balance"])) for p in g.get("points", []))
         if pts and g.get("srcs") and all(s in by_src for s in g["srcs"]):
-            groups.append({"srcs": list(g["srcs"]), "points": pts})
+            groups.append({"srcs": list(g["srcs"]), "points": pts, "until": g.get("until")})
     in_group = {s: g for g in groups for s in g["srcs"]}
 
     plan = {}
@@ -69,6 +69,8 @@ def build_all(snapshots, ledger_rows, manual_history=(), imported=()):
     for g in groups:  # a group is available from its first imported point (an account that did not exist yet starts at 0)
         g["kind"] = plan[g["srcs"][0]]["kind"]
         g["real_from"] = max(plan[s]["first"] for s in g["srcs"])
+        if g.get("until"):  # the series gives way earlier, where the account's own transactions begin
+            g["real_from"] = min(g["real_from"], g["until"])
     for src, p in plan.items():
         g = in_group.get(src)
         if g:

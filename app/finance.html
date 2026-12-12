@@ -1,3 +1,5 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Net Worth &amp; Spending</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-180.png">
@@ -64,6 +66,7 @@ function validateBundle(b){
     if(isFinite(Number(a.limit))&&a.limit!==null&&a.limit!=='')o.limit=Number(a.limit);
     if(isISO(a.as_of))o.as_of=a.as_of;
     if(a.manual)o.manual=true;
+    if(Array.isArray(a.was))o.was=a.was.map(String);
     accounts.push(o);
   });
   var txns=[],bad=0;
@@ -265,6 +268,7 @@ function matchAccountName(value,accounts){
   var n=function(x){return String(x).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();},v=n(value),hit=null;
   if(!v)return null;
   accounts.forEach(function(a){if(!hit&&n(a.name)===v)hit=a.id;});
+  accounts.forEach(function(a){if(!hit&&(a.was||[]).some(function(w){return n(w)===v;}))hit=a.id;});
   accounts.forEach(function(a){var m=n(a.name);if(!hit&&m&&v.length>=4&&(m.indexOf(v)>=0||v.indexOf(m)>=0))hit=a.id;});
   return hit;
 }
@@ -510,6 +514,7 @@ function loadFromService(msg){
     state.bundle=v.bundle;state.err='';if(msg!==undefined)state.msg=msg;
   },function(e){if(/no bundle/.test(e.message)){state.bundle=null;}else throw e;})
   .then(function(){return api('GET','/api/status');}).then(function(s){state.status=s.status||{};state.items=s.items||[];})
+  .then(function(){return state.service&&!state.service.demo?api('GET','/api/dedup').then(function(d){state.dups=d;},function(){}):null;})
   .catch(function(e){state.err='Could not load from the local service: '+e.message;});
 }
 var HINT={ITEM_LOGIN_REQUIRED:'needs you to log in again (Connect a bank, then Re-login)',NO_CREDENTIALS:'Plaid is not set up on this Mac yet (use Set up Plaid)',
@@ -593,39 +598,83 @@ function viewHome(){
   /* a stale refresh deserves a nudge */
   var last=state.status&&state.status.last_success,age=last?daysAgo(last):null;
   if(configured&&age!=null&&age>=3)h+='<p class="banner warn">Your last refresh was '+age+' days ago. Click Refresh from Plaid to bring balances and transactions up to date.</p>';
-  if(b){
+  var plaidBtns=!svc?'':configured?'<button class="pri" data-act="refresh"'+(state.busy?' disabled':'')+'>'+(state.busy?'Refreshing...':'Refresh from Plaid')+'</button><button data-act="goto-link">Connect a bank</button>':'<button data-act="goto-setup">Set up Plaid (optional)</button>';
+  var demoBtn=svc?'<button data-act="demo-on">Explore with demo data</button>':(!b?'<button data-act="sample">Try sample data</button>':'');
+  if(hasAcc){
     var nw=Core.netWorth(b);
     h+='<section class="card"><h2>At a glance</h2><div class="tiles"><div class="t"><b>'+money(nw.net)+'</b><span>Net worth</span></div><div class="t"><b>'+money(nw.assets)+'</b><span>Assets</span></div><div class="t"><b>'+money(nw.debts)+'</b><span>Owed</span></div><div class="t"><b>'+b.accounts.length+'</b><span>Accounts</span></div></div>'
-     +'<div class="row"><a class="btn" href="/networth">See Net Worth</a><a class="btn" href="/spending">See Spending</a><a class="btn" href="/retirement">Open Retirement</a></div></section>';
+     +'<div class="row">'+plaidBtns+'<a class="btn" href="/networth">See Net Worth</a><a class="btn" href="/spending">See Spending</a><a class="btn" href="/retirement">Open Retirement</a></div></section>';
   }
   if(!(hasAcc&&tx>0)){
-    var steps=[[hasAcc,'Bring in your accounts: import a bank file, connect a bank, or type in a balance below.'],[tx>0,'Add your transactions: import bank files (one file can hold many accounts), or refresh from Plaid.'],[false,'Look at Net Worth and Spending to see where you stand.'],[false,'Open Retirement Planning and click Load my accounts.']];
+    var steps=[[hasAcc,'Bring in your accounts: '+(configured?'connect a bank, ':'')+'import a bank file, or type in a balance below.'],[tx>0,'Add your transactions: import bank files (one file can hold many accounts)'+(configured?', or refresh from Plaid.':'.')],[false,'Look at Net Worth and Spending to see where you stand.'],[false,'Open Retirement and click Load my accounts.']];
     h+='<section class="card"><h2>Getting started</h2><ol class="steps">'+steps.map(function(x){return '<li'+(x[0]?' class="done"':'')+'>'+x[1]+'</li>';}).join('')+'</ol></section>';
   }
-  var btns='';
-  if(svc)btns+=configured?'<button class="pri" data-act="refresh"'+(state.busy?' disabled':'')+'>'+(state.busy?'Refreshing...':'Refresh from Plaid')+'</button><button data-act="goto-link">Connect a bank</button>':'<button data-act="goto-setup">Set up Plaid (optional)</button>';
+  var pending=!!(state.dups&&state.dups.pairs.some(function(p){return !p.same&&!p.decided;}));
+  if(svc&&!demo&&pending)h+=dupPanel();
+  if(hasAcc)h+=accountsPanel();
+  var btns=(hasAcc?'':plaidBtns)+'<button'+(configured?'':' class="pri"')+' data-act="pick-csv">Import bank files</button>';
   if(svc&&!demo)btns+='<button data-act="pick-stmt">Read a statement (PDF or screenshot)</button>';
-  btns+='<button'+(configured?'':' class="pri"')+' data-act="pick-csv">Import bank files</button><button data-act="open-bundle">Open a bundle file</button>';
-  if(b)btns+='<button data-act="save-bundle">Save a backup</button>';
-  if(svc)btns+='<button data-act="demo-on">Explore with demo data</button>';else if(!b)btns+='<button data-act="sample">Try sample data</button>';
-  h+='<section class="card"><h2>Bring in your data</h2><div class="row">'+btns+'</div>'
-   +'<div class="drop" id="drop"><span>Or drop a bank file (.csv), a statement (PDF or screenshot) or a bundle (.json) here</span></div>'
+  if(!hasAcc)btns+=demoBtn;
+  h+='<section class="card"><h2>Add data</h2><div class="row">'+btns+'</div>'
+   +'<div class="drop" id="drop"><span>Or drop a bank file (.csv), a statement (PDF or screenshot) or a backup (.json) here</span></div>'
    +'<p class="note" style="margin:0">A bank file is the transactions download from your bank, usually under Statements or Activity. One file can hold one account or many. Importing the same history again is harmless, and your original files are kept on this computer.'+(svc?'':' Everything stays in this app on this device.')+'</p>';
   if(state.csv)h+=csvPanel();
   if(state.ext)h+=extractPanel();
   h+='</section>';
-  if(svc&&!demo)h+=extractKeyCard();
-  if(b)h+=accountsPanel();
-  if(svc)h+=dockPanel();
-  if(svc&&!demo&&/^(127\.0\.0\.1|localhost)$/.test(location.hostname))h+=phonePanel();
-  return h+privacyPanel();
+  if(!hasAcc&&svc&&!demo)h+='<section class="card"><h2>Add an account</h2>'+addForm()+'</section>';
+  var more=(svc&&!demo&&!pending?dupPanel():'')
+   +'<section class="card"><h2>Backup and demo</h2><div class="row">'+(b?'<button data-act="save-bundle">Save a backup</button>':'')+'<button data-act="open-bundle">Open a backup file</button>'+(hasAcc?demoBtn:'')+'</div></section>';
+  if(svc&&!demo)more+=extractKeyCard();
+  if(svc)more+=dockPanel();
+  if(svc&&!demo&&/^(127\.0\.0\.1|localhost)$/.test(location.hostname))more+=phonePanel();
+  more+=privacyPanel();
+  return h+'<details class="card" id="settings"'+(state.settingsOpen||(state.extKey===false&&state.err)?' open':'')+'><summary>Settings and help</summary>'+more+'</details>';
 }
+function dupPanel(){
+  var d=state.dups;if(!d||!(d.pairs.length||(d.typed.length&&d.plaid.length)))return '';
+  var line=function(p){
+    var why=p.type==='login'?'seen by two logins':'typed in, and also connected through Plaid';
+    var text='<b>'+esc(p.drop_name)+'</b> ('+money(p.drop_balance)+') and <b>'+esc(p.keep_name)+'</b> ('+money(p.keep_balance)+') at '+esc(p.institution)+': '+why+'. '
+      +(p.same?'<span class="muted">Counted once.</span>':'<span class="muted">Both are counted now.</span>');
+    return '<div class="row" style="justify-content:space-between;border-top:1px solid var(--grid);padding-top:10px"><span style="flex:1 1 320px">'+text+'</span><span class="row">'
+      +(p.same?'<button data-act="dup" data-id="'+esc(p.id)+'" data-same="0">Count both</button>'
+        :'<button class="pri" data-act="dup" data-id="'+esc(p.id)+'" data-same="1">Same account</button>'+(p.decided?'':'<button data-act="dup" data-id="'+esc(p.id)+'" data-same="0">Two accounts</button>'))+'</span></div>';
+  };
+  var group=function(k){return k==='cash'?'cash':(k==='credit'||k==='loan'?'debt':'invest');};
+  var hidden={};d.pairs.forEach(function(p){if(p.same)hidden[p.drop]=1;});
+  var typed=d.typed.filter(function(a){return !hidden[a.id];}),plaid=d.plaid.filter(function(a){return !hidden[a.src];});
+  var fits=function(a){return plaid.filter(function(p){return group(p.kind)===group(a.kind);});};
+  typed=typed.filter(function(a){return fits(a).length;});
+  var chosen=typed.filter(function(a){return a.id===state.dupA;})[0]||typed[0];
+  var pick='';
+  if(chosen)pick='<details'+(state.dupA?' open':'')+'><summary>Mark a duplicate yourself</summary><div class="formgrid"><label>Typed-in account<select id="dup-a">'
+    +typed.map(function(a){return '<option value="'+esc(a.id)+'"'+(a.id===chosen.id?' selected':'')+'>'+esc(a.name)+' ('+money(a.balance)+')</option>';}).join('')+'</select></label><label>Is the same as<select id="dup-b">'
+    +fits(chosen).map(function(a){return '<option value="'+esc(a.src)+'">'+esc(a.name)+', '+esc(a.institution)+' ('+money(a.balance)+')</option>';}).join('')+'</select></label></div><div><button data-act="dup-pick">Count once</button></div></details>';
+  return '<section class="card" id="dups"><h2>Duplicate accounts</h2>'+(d.pairs.length?d.pairs.map(line).join(''):'<p class="muted" style="margin:0">None found.</p>')+pick+'</section>';
+}
+function setDup(id,same){
+  api('POST','/api/dedup',{id:id,same:same}).then(afterChange,function(e){state.msg='';state.err=e.message;render();window.scrollTo(0,0);});
+}
+function afterChange(){state.confirmRm=null;state.err='';return loadFromService().then(render);}
+function editAccount(body){
+  api('POST','/api/account',body).then(afterChange,function(e){state.msg='';state.err=e.message;render();window.scrollTo(0,0);});
+}
+document.addEventListener('change',function(e){
+  var t=e.target;
+  if(t.id==='dup-a'){state.dupA=t.value;render();}
+  else if(t.dataset&&t.dataset.rename!=null){var a=state.bundle.accounts[+t.dataset.rename];if(a)editAccount({id:a.id,name:t.value.trim()});}
+});
+document.addEventListener('toggle',function(e){if(e.target.id==='settings')state.settingsOpen=e.target.open;},true);
 function accountsPanel(){
   var b=state.bundle;
-  return '<section class="card"><h2>Your accounts</h2><p class="muted" style="margin:0;font-size:14px">Type in balances for accounts a file cannot give you. For cards and loans, enter the amount owed as a positive number.</p><div class="tablewrap"><table><thead><tr><th>Name</th><th>Institution</th><th>Type</th><th class="n">Balance</th><th></th></tr></thead><tbody>'
-   +b.accounts.map(function(a,i){return '<tr><td>'+esc(a.name)+'</td><td class="muted">'+esc(a.institution)+'</td><td>'+esc(Core.KIND_LABEL[a.kind])+'</td><td class="n"><input type="number" step="0.01" min="0" value="'+a.balance+'" data-bal="'+i+'" aria-label="Balance for '+esc(a.name)+'" style="width:130px;text-align:right"'+(state.service&&!a.manual?' disabled title="This balance comes from Plaid"':'')+'></td><td>'+(state.service?(a.manual?'<span class="tag">typed in</span>':'<span class="tag">Plaid</span>'):'<button class="danger x" data-del="'+i+'" aria-label="Remove '+esc(a.name)+'">Remove</button>')+'</td></tr>';}).join('')
+  return '<section class="card"><h2>Your accounts</h2><p class="muted" style="margin:0;font-size:14px">Type in balances for accounts a file cannot give you. For cards and loans, enter the amount owed as a positive number.</p><div class="tablewrap"><table class="accts"><thead><tr><th>Name</th><th>Institution</th><th>Type</th><th class="n">Balance</th><th></th></tr></thead><tbody>'
+   +b.accounts.map(function(a,i){var edit=state.service&&!state.service.demo&&a.manual;
+     return '<tr><td>'+(edit?'<input type="text" value="'+esc(a.name)+'" data-rename="'+i+'" aria-label="Name of '+esc(a.name)+'">':esc(a.name))+'</td><td class="muted">'+esc(a.institution)+'</td><td>'+esc(Core.KIND_LABEL[a.kind])+'</td><td class="n"><input type="number" step="0.01" min="0" value="'+a.balance+'" data-bal="'+i+'" aria-label="Balance for '+esc(a.name)+'" style="width:130px;text-align:right"'+(state.service&&!a.manual?' disabled title="This balance comes from Plaid"':'')+'></td><td>'+(state.service?(a.manual?'<span class="tag">typed in</span> '+(state.confirmRm===a.id?'<button class="danger x" data-act="rm-yes" data-id="'+esc(a.id)+'">Yes, remove</button> <button class="x" data-act="rm-no">Keep</button>':'<button class="x" data-act="rm-ask" data-id="'+esc(a.id)+'" aria-label="Remove '+esc(a.name)+'">Remove</button>'):'<span class="tag">Plaid</span>'):'<button class="danger x" data-del="'+i+'" aria-label="Remove '+esc(a.name)+'">Remove</button>')+'</td></tr>';}).join('')
    +'</tbody></table></div>'
-   +'<h3 style="margin-top:8px">Add an account</h3><div class="formgrid"><label>Name<input type="text" id="na-name"></label><label>Institution<input type="text" id="na-inst"></label><label>Type<select id="na-kind">'+Core.KINDS.map(function(k){return '<option value="'+k+'">'+esc(Core.KIND_LABEL[k])+'</option>';}).join('')+'</select></label><label>Balance<input type="number" step="0.01" min="0" id="na-bal"></label></div><div><button data-act="add-account">Add account</button></div></section>';
+   +'<h3 style="margin-top:8px">Add an account</h3>'+addForm()+'</section>';
+}
+function addForm(){
+  return '<div class="formgrid"><label>Name<input type="text" id="na-name"></label><label>Institution<input type="text" id="na-inst"></label><label>Type<select id="na-kind">'+Core.KINDS.map(function(k){return '<option value="'+k+'">'+esc(Core.KIND_LABEL[k])+'</option>';}).join('')+'</select></label><label>Balance<input type="number" step="0.01" min="0" id="na-bal"></label></div><div class="row"><button data-act="add-account">Add account</button><span class="err" id="na-err" role="alert"></span></div>';
 }
 function phonePanel(){
   return '<details class="card" id="phone"><summary>Use Personal Finance on your phone</summary>'
@@ -693,8 +742,10 @@ function nwPanel(b){
   }
   return h;
 }
+function chartW(){var v=$('#view');return Math.max(300,Math.min(894,((v&&v.clientWidth)||928)-34));}
+var resizeT=null;window.addEventListener('resize',function(){clearTimeout(resizeT);resizeT=setTimeout(function(){if(state.tab!=='home')render();},200);});
 function areaChart(rows){
-  var W=640,H=260,m={l:56,r:12,t:16,b:30},pw=W-m.l-m.r,ph=H-m.t-m.b;
+  var W=chartW(),H=260,m={l:56,r:12,t:16,b:30},pw=W-m.l-m.r,ph=H-m.t-m.b;
   rows=Core.sampleRows(rows,160);var n=rows.length,K=Core.ASSET_KINDS;
   function tot(r){return K.reduce(function(a,k){return a+(r[k]||0);},0);}
   var max=niceMax(Math.max.apply(null,rows.map(tot))),t0=Date.parse(rows[0].date+'T00:00:00Z'),t1=Date.parse(rows[n-1].date+'T00:00:00Z'),span=t1-t0||1;
@@ -726,19 +777,19 @@ function areaChart(rows){
   return s+'</svg>';
 }
 function waterfallChart(wf){
-  var W=640,H=240,m={l:56,r:12,t:22,b:30},pw=W-m.l-m.r,ph=H-m.t-m.b;
-  var cols=wf.steps.map(function(st){return {label:Core.KIND_LABEL[st.kind].split(' ')[0],v:st.delta};});
-  cols.push({label:'Net change',v:Core.r2(wf.end-wf.start),total:true});
-  var hi=Math.max.apply(null,cols.map(function(c){return Math.max(c.v,0);}).concat([1])),lo=Math.min.apply(null,cols.map(function(c){return Math.min(c.v,0);}).concat([-1]));
-  var pad=Math.max(hi,-lo),max=niceMax(hi),mn=-niceMax(-lo);
+  var W=chartW(),H=240,m={l:56,r:12,t:22,b:30},pw=W-m.l-m.r,ph=H-m.t-m.b;
+  var cols=wf.steps.map(function(st){var l=Core.KIND_LABEL[st.kind].split(' ')[0];return {label:W<520&&l.length>6?l.slice(0,5)+'.':l,v:st.delta};});
+  cols.push({label:W<520?'Net':'Net change',v:Core.r2(wf.end-wf.start),total:true});
+  var hi=Math.max.apply(null,cols.map(function(c){return Math.max(c.v,0);}).concat([1])),lo=Math.min.apply(null,cols.map(function(c){return Math.min(c.v,0);}).concat([0]));
+  var max=niceMax(hi),mn=lo<0?-niceMax(-lo):0,narrow=W<520;
   function Y(v){return m.t+ph-ph*(v-mn)/(max-mn);}
   var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Net worth change by account type">',slot=pw/cols.length,bw=Math.min(54,slot*0.6);
-  [mn,0,max].forEach(function(v){var y=Y(v);s+='<line class="'+(v===0?'axis':'grid')+'" x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+y+'" y2="'+y+'"/><text x="'+(m.l-6)+'" y="'+(y+4)+'" text-anchor="end">'+(v<0?'−':'')+tick(Math.abs(v))+'</text>';});
+  [mn,0,max].filter(function(v){return v===0||Math.abs(Y(v)-Y(0))>=18;}).forEach(function(v){var y=Y(v);s+='<line class="'+(v===0?'axis':'grid')+'" x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+y+'" y2="'+y+'"/><text x="'+(m.l-6)+'" y="'+(y+4)+'" text-anchor="end">'+(v<0?'−':'')+tick(Math.abs(v))+'</text>';});
   cols.forEach(function(c,i){
     var cx=m.l+slot*i+slot/2,y0=Y(0),y1=Y(c.v),top=Math.min(y0,y1),h=Math.max(2,Math.abs(y1-y0)),fill=c.total?'var(--mute)':(c.v>=0?'var(--s3)':'var(--s2)');
     var txt=(c.v>=0?'+':'−')+money(Math.abs(c.v)),tip=tipOf(c.label,[[c.total?'Net change':'Change',txt,'','b']]);
     s+='<rect class="hit" tabindex="0" x="'+(cx-slot/2)+'" y="'+m.t+'" width="'+slot+'" height="'+ph+'" data-tip="'+esc(tip)+'" aria-label="'+esc(tipPlain(tip))+'"/><rect x="'+(cx-bw/2)+'" y="'+top+'" width="'+bw+'" height="'+h+'" rx="3" fill="'+fill+'" pointer-events="none"/>'
-     +'<text class="lbl" x="'+cx+'" y="'+(c.v>=0?top-5:top+h+14)+'" text-anchor="middle">'+(c.v>=0?'+':'−')+tick(Math.abs(c.v))+'</text><text x="'+cx+'" y="'+(H-8)+'" text-anchor="middle">'+esc(c.label)+'</text>';
+     +'<text class="lbl" x="'+cx+'" y="'+(c.v>=0||top+h+14>m.t+ph+4?top-5:top+h+14)+'" text-anchor="middle">'+(c.v>=0?'+':'−')+tick(Math.abs(c.v))+'</text><text x="'+cx+'" y="'+(H-8)+'" text-anchor="middle">'+esc(c.label)+'</text>';
   });
   return s+'</svg>';
 }
@@ -822,7 +873,7 @@ function paycheckPanel(pays){
   return h+'<div class="legend">'+PK.map(function(k){return '<span><i class="sw" style="background:'+k[2]+'"></i>'+esc(k[1])+'</span>';}).join('')+'</div><p class="muted sm">Hover or focus a segment for the line items. Splits marked estimated are worked out from your gross pay, the rates you set and what was deposited.</p></section>';
 }
 function incomeChart(is){
-  var data=is.data,labels=is.labels,W=640,H=240,m={l:52,r:8,t:16,b:30},pw=W-m.l-m.r,ph=H-m.t-m.b,n=data.length;
+  var data=is.data,labels=is.labels,W=chartW(),H=240,m={l:52,r:8,t:16,b:30},pw=W-m.l-m.r,ph=H-m.t-m.b,n=data.length;
   var max=niceMax(Math.max.apply(null,data.map(function(d){return d.total;}).concat([1]))),slot=pw/n,bw=Math.min(28,slot*0.62),every=Math.ceil(n/8);
   var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Income by source and month, '+n+' months">';
   for(var i=0;i<=4;i++){var y=m.t+ph-ph*i/4;s+='<line class="'+(i===0?'axis':'grid')+'" x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+y+'" y2="'+y+'"/><text x="'+(m.l-6)+'" y="'+(y+4)+'" text-anchor="end">'+tick(max*i/4)+'</text>';}
@@ -840,7 +891,7 @@ function incomeChart(is){
 var CAT_FIXED=['var(--s1)','var(--s2)','var(--s3)','var(--s4)','var(--s5)','var(--s6)','var(--s7)'];
 function catColor(i,name){return name==='All other'?'var(--mute)':CAT_FIXED[i%CAT_FIXED.length];}
 function stackChart(mc){
-  var data=mc.data,cats=mc.cats,W=640,H=250,m={l:52,r:8,t:16,b:30},pw=W-m.l-m.r,ph=H-m.t-m.b,n=data.length;
+  var data=mc.data,cats=mc.cats,W=chartW(),H=250,m={l:52,r:8,t:16,b:30},pw=W-m.l-m.r,ph=H-m.t-m.b,n=data.length;
   function vis(d){return cats.reduce(function(a,c){return a+(state.hideCats[c]?0:(d.parts[c]||0));},0);}
   var max=niceMax(Math.max.apply(null,data.map(vis).concat([1]))),slot=pw/n,bw=Math.min(28,slot*0.62),s='';
   s+='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Spending by month and category, '+n+' months">';
@@ -861,7 +912,7 @@ function stackChart(mc){
   return s+'</svg>';
 }
 function flowChart(cf){
-  var W=640,H=230,m={l:52,r:8,t:16,b:30},pw=W-m.l-m.r,ph=H-m.t-m.b,n=cf.length;
+  var W=chartW(),H=230,m={l:52,r:8,t:16,b:30},pw=W-m.l-m.r,ph=H-m.t-m.b,n=cf.length;
   var max=niceMax(Math.max.apply(null,cf.map(function(c){return Math.max(c.income,c.spend);}))),slot=pw/n,bw=Math.min(16,slot*0.36),s='';
   s+='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Income and spending by month, '+n+' months">';
   for(var i=0;i<=4;i++){var y=m.t+ph-ph*i/4;s+='<line class="'+(i===0?'axis':'grid')+'" x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+y+'" y2="'+y+'"/><text x="'+(m.l-6)+'" y="'+(y+4)+'" text-anchor="end">'+tick(max*i/4)+'</text>';}
@@ -911,7 +962,7 @@ function viewRecurring(){
 function defaultChoice(v){
   if(/401|\bira\b|invest|brokerage|retirement|roth|\bhsa\b|mortgage|\bloan\b/i.test(v))return {to:'skip'};
   var id=Core.matchAccountName(v,state.bundle?state.bundle.accounts:[]);
-  return id?{to:id}:{to:'new',name:v,kind:/checking|savings|cash|venmo|paypal|money market/i.test(v)?'cash':'credit'};
+  return id?{to:id}:{to:'new',name:v,kind:/checking|savings|cash|venmo|paypal|money market/i.test(v)?'cash':(/card|visa|amex|master|sapphire|freedom|credit/i.test(v)?'credit':'')};
 }
 function acctMapPanel(){
   var c=state.csv;if(c.acctCol<0)return '';
@@ -922,7 +973,7 @@ function acctMapPanel(){
     var ch=c.acctMap[x.value]||(c.acctMap[x.value]=defaultChoice(x.value));
     h+='<tr><td>'+esc(x.value)+'</td><td class="n">'+x.count.toLocaleString('en-US')+'</td><td><select id="m-am-'+i+'" aria-label="Where '+esc(x.value)+' goes"><option value="skip"'+(ch.to==='skip'?' selected':'')+'>Skip</option><option value="new"'+(ch.to==='new'?' selected':'')+'>New account</option>'
       +accts.map(function(a){return '<option value="'+esc(a.id)+'"'+(ch.to===a.id?' selected':'')+'>'+esc(a.name)+'</option>';}).join('')+'</select>'
-      +(ch.to==='new'?' <input type="text" id="m-amname-'+i+'" value="'+esc(ch.name||x.value)+'" aria-label="Name for the new account"> <select id="m-amkind-'+i+'" aria-label="Type"><option value="cash"'+(ch.kind==='cash'?' selected':'')+'>Checking or savings</option><option value="credit"'+(ch.kind!=='cash'?' selected':'')+'>Credit card</option></select>':'')+'</td></tr>';
+      +(ch.to==='new'?' <input type="text" id="m-amname-'+i+'" value="'+esc(ch.name||x.value)+'" aria-label="Name for the new account"> <select id="m-amkind-'+i+'" aria-label="Type"><option value=""'+(ch.kind?'':' selected')+'>Type...</option><option value="cash"'+(ch.kind==='cash'?' selected':'')+'>Checking or savings</option><option value="credit"'+(ch.kind==='credit'?' selected':'')+'>Credit card</option></select> <input type="number" step="0.01" min="0" id="m-ambal-'+i+'" value="'+esc(ch.bal||'')+'" placeholder="Balance today" aria-label="Balance today for '+esc(x.value)+'" style="width:140px">':'')+'</td></tr>';
   });
   return h+'</tbody></table></div>';
 }
@@ -971,7 +1022,7 @@ function extractKeyCard(){
   if(state.extKey===null){api('GET','/api/extract/key').then(function(r){state.extKey=!!r.present;render();},function(){state.extKey=false;});return '';}
   if(state.extKey)return '<section class="card"><h2>Read statements with Claude</h2><p class="muted" style="margin:0">Ready. Drop a PDF or screenshot above. The file is sent to Anthropic to read it, and nothing else is. You review every row before it is saved.</p></section>';
   return '<section class="card"><h2>Read statements with Claude (optional)</h2><p class="muted" style="margin:0">For an account Plaid cannot reach, drop a statement PDF or a screenshot and Claude reads the transactions and balances for you to check. This needs your own Anthropic API key (<a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">create one</a>); a statement costs a few cents. The key is kept in your Keychain. The file is sent to Anthropic to read it, and nothing else is.</p>'
-   +'<div class="row"><input type="password" id="ext-key" placeholder="Anthropic API key" autocomplete="off" aria-label="Anthropic API key"><button class="pri" data-act="ext-save-key">Save key</button><span class="err" id="ext-key-err"></span></div></section>';
+   +'<div class="row"><input type="password" id="ext-key" placeholder="Anthropic API key" autocomplete="off" aria-label="Anthropic API key"><button class="pri" data-act="ext-save-key">Save key</button>'+(state.needKey?'<span class="err" role="alert">Reading a statement needs this key first.</span>':'')+'<span class="err" id="ext-key-err"></span></div></section>';
 }
 function startExtract(file){
   if(file.size>25*1024*1024){state.err='That file is over 25 MB.';state.msg='';render();return;}
@@ -1039,7 +1090,7 @@ function csvPanel(){
    +'<label>Bank category column<select id="m-cat">'+opt(c.map.category,'None')+'</select></label>'
    +'<label>Account column (one file, many accounts)<select id="m-acctcol">'+opt(c.acctCol,'None: this file is one account')+'</select></label>'
    +(c.acctCol<0?'<label>Account<select id="m-account">'+accOpts+'<option value="__new"'+(c.account==='__new'?' selected':'')+'>New account...</option></select></label>':'')
-   +(c.acctCol<0&&c.account==='__new'?'<label>New account name<input type="text" id="m-newname" value="'+esc(c.newName||'')+'"></label><label>Account type<select id="m-newkind"><option value="cash"'+(c.newKind!=='credit'?' selected':'')+'>Checking or savings</option><option value="credit"'+(c.newKind==='credit'?' selected':'')+'>Credit card</option></select></label>':'')
+   +(c.acctCol<0&&c.account==='__new'?'<label>New account name<input type="text" id="m-newname" value="'+esc(c.newName||'')+'"></label><label>Account type<select id="m-newkind"><option value=""'+(c.newKind?'':' selected')+'>Choose...</option><option value="cash"'+(c.newKind==='cash'?' selected':'')+'>Checking or savings</option><option value="credit"'+(c.newKind==='credit'?' selected':'')+'>Credit card</option></select></label><label>Balance today (amount owed, for a card)<input type="number" step="0.01" min="0" id="m-newbal" value="'+esc(c.newBal||'')+'"></label>':'')
    +'</div>'+acctMapPanel()
    +'<label class="row" style="gap:8px;font-weight:400"><input type="checkbox" id="m-older"'+(c.onlyOlder?' checked':'')+'> Only add history older than what I already have for each account (use this for an export that overlaps what is loaded)</label>'
    +'<div class="tablewrap" id="csv-preview"></div><div class="row"><button class="primary" data-act="csv-import">Import transactions</button><button data-act="csv-cancel">Cancel</button><span class="err" id="csv-err"></span></div></section>';
@@ -1073,7 +1124,7 @@ function startCsv(file){
     if(!state.bundle)state.bundle={format:'finance-bundle',version:1,generated_at:today(),accounts:[],transactions:[],liabilities:[]};
     var first=state.bundle.accounts.filter(function(a){return a.kind==='cash'||a.kind==='credit';})[0];
     var ac=Core.guessAccountColumn(headers);
-    state.csv={name:file.name,rawText:text,headers:headers,rows:body,map:map,account:first?first.id:'__new',newName:file.name.replace(/\.csv$/i,''),newKind:'credit',acctCol:ac,acctMap:{},vals:null,valsCol:-2,onlyOlder:ac>=0};
+    state.csv={name:file.name,rawText:text,headers:headers,rows:body,map:map,account:first?first.id:'__new',newName:file.name.replace(/\.csv$/i,''),newKind:/check|sav/i.test(file.name)?'cash':'',newBal:'',acctCol:ac,acctMap:{},vals:null,valsCol:-2,onlyOlder:ac>=0};
     state.err='';state.msg='';render();
   });
 }
@@ -1089,15 +1140,27 @@ function readCsvForm(){
   if(v('#m-account')!=null)c.account=v('#m-account');
   if(v('#m-newname')!=null)c.newName=v('#m-newname');
   if(v('#m-newkind')!=null)c.newKind=v('#m-newkind');
+  if(v('#m-newbal')!=null)c.newBal=v('#m-newbal');
   if(v('#m-acctcol')!=null){var ac=+v('#m-acctcol');if(ac!==c.acctCol){c.acctCol=ac;c.onlyOlder=ac>=0;}}
   if(c.acctCol>=0&&c.vals)c.vals.forEach(function(x,i){
     var to=v('#m-am-'+i);if(to==null)return;
-    var ch={to:to};if(to==='new'){ch.name=v('#m-amname-'+i)||x.value;ch.kind=v('#m-amkind-'+i)||'credit';}
+    var ch={to:to};if(to==='new'){var was=c.acctMap[x.value]||{},k=v('#m-amkind-'+i),n=v('#m-ambal-'+i);ch.name=v('#m-amname-'+i)||x.value;ch.kind=k==null?was.kind:k;ch.bal=n==null?was.bal:n;}
     c.acctMap[x.value]=ch;
   });
   var ol=$('#m-older');if(ol)c.onlyOlder=ol.checked;
 }
+function nameTaken(name,list){var n=name.toLowerCase();return list.some(function(a){return a.name.toLowerCase()===n;});}
 function importMulti(c,b){
+  var proposed=[],problem='';
+  c.vals.forEach(function(x){
+    var ch=c.acctMap[x.value]||defaultChoice(x.value);if(ch.to!=='new'||problem)return;
+    var nm=(ch.name||x.value).trim()||x.value;
+    if(!ch.kind)problem='Choose the account type for '+nm+'.';
+    else if(String(ch.bal==null?'':ch.bal).trim()==='')problem='Enter the balance today for '+nm+' (0 is fine). A bank file does not include it.';
+    else if(nameTaken(nm,b.accounts.concat(proposed)))problem='You already have an account called '+nm+'. Pick it in the list, or use another name.';
+    proposed.push({name:nm});
+  });
+  if(problem){$('#csv-err').textContent=problem;return;}
   var taken=b.accounts.map(function(a){return a.id;}),newAccts=[],all=[],skippedRows=0;
   c.vals.forEach(function(x){
     var ch=c.acctMap[x.value]||defaultChoice(x.value);if(ch.to==='skip')return;
@@ -1105,7 +1168,7 @@ function importMulti(c,b){
     if(ch.to==='new'){
       var nm=(ch.name||x.value).trim()||x.value;id=Core.slug(nm);var n=1;
       while(taken.indexOf(id)>=0||newAccts.some(function(a){return a.id===id;}))id=Core.slug(nm)+'-'+(++n);
-      newAccts.push({id:id,name:nm,institution:'',kind:ch.kind==='cash'?'cash':'credit',balance:0,manual:true});
+      newAccts.push({id:id,name:nm,institution:'',kind:ch.kind,balance:Math.abs(+ch.bal||0),manual:true});
     }else id=ch.to;
     var rows=c.rows.filter(function(r){return String(r[c.acctCol]==null?'':r[c.acctCol]).trim()===x.value;});
     var r=Core.normalizeCSV(rows,c.map,id);all=all.concat(r.transactions);skippedRows+=r.skipped;
@@ -1117,7 +1180,7 @@ function importMulti(c,b){
     postImport(newAccts,all,'csv',function(res){
       return 'Added '+res.added.toLocaleString('en-US')+' transactions across '+c.vals.filter(function(x){return (c.acctMap[x.value]||{}).to!=='skip';}).length+' accounts'
         +(added?' ('+added+' new)':'')+(res.not_older_skipped?', kept '+res.not_older_skipped.toLocaleString('en-US')+' rows you already had':'')
-        +(res.duplicates?', skipped '+res.duplicates+' repeats':'')+(res.deposits_skipped?', left out '+res.deposits_skipped.toLocaleString('en-US')+' deposits and credits':'')
+        +(res.duplicates?', skipped '+res.duplicates+' repeats':'')+(res.deposits_skipped?', left out '+res.deposits_skipped.toLocaleString('en-US')+' deposits and paychecks':'')
         +(res.covered_by_plaid?'; '+res.covered_by_plaid+' were already covered by Plaid':'')+'. The original file was saved on this computer.';
     },{only_older:c.onlyOlder,raw:{name:c.name,text:c.rawText}});
     return;
@@ -1133,8 +1196,11 @@ function importCsv(){
   if(c.acctCol>=0)return importMulti(c,b);
   if(acct==='__new'){
     var nm=(c.newName||'').trim();if(!nm){$('#csv-err').textContent='Name the new account.';return;}
+    if(nameTaken(nm,b.accounts)){$('#csv-err').textContent='You already have an account called '+nm+'. Pick it in the Account list, or use another name.';return;}
+    if(!c.newKind){$('#csv-err').textContent='Choose the account type.';return;}
+    if(String(c.newBal).trim()===''){$('#csv-err').textContent='Enter the balance today (0 is fine). A bank file does not include it.';return;}
     var id=Core.slug(nm),n=1;while(b.accounts.some(function(a){return a.id===id;}))id=Core.slug(nm)+'-'+(++n);
-    b.accounts.push({id:id,name:nm,institution:'',kind:c.newKind==='credit'?'credit':'cash',balance:0,manual:true});acct=id;
+    b.accounts.push({id:id,name:nm,institution:'',kind:c.newKind,balance:Math.abs(+c.newBal||0),manual:true});acct=id;
   }
   var r=Core.normalizeCSV(c.rows,c.map,acct);
   if(!r.transactions.length){$('#csv-err').textContent='No rows could be read with these columns.';return;}
@@ -1144,6 +1210,7 @@ function importCsv(){
     state.csv=null;state.msg='Importing...';render();
     postImport(newAcct?[newAcct]:[],r.transactions,'csv',function(res){
       return 'Added '+res.added.toLocaleString('en-US')+' transactions'+(res.duplicates?', skipped '+res.duplicates+' already imported':'')
+        +(res.deposits_skipped?', left out '+res.deposits_skipped.toLocaleString('en-US')+' deposits and paychecks (this app tracks spending)':'')
         +(res.covered_by_plaid?'; '+res.covered_by_plaid+' were already covered by Plaid and are not counted twice':'')+(r.skipped?', '+r.skipped+' unreadable rows ignored':'')+'.';
     },{only_older:c.onlyOlder,raw:{name:c.name,text:c.rawText}});
     return;
@@ -1172,7 +1239,10 @@ document.addEventListener('click',function(e){
   if(a==='sel-cat'){state.cat=state.cat===t.dataset.cat?'':t.dataset.cat;state.limit=50;render();return;}
   if(a==='open-bundle')$('#file-bundle').click();
   else if(a==='pick-csv')$('#file-csv').click();
-  else if(a==='pick-stmt')$('#file-stmt').click();
+  else if(a==='pick-stmt'){
+    if(state.extKey===false){state.settingsOpen=true;state.needKey=true;render();var k=$('#ext-key');if(k){k.scrollIntoView({block:'center'});k.focus();}}
+    else $('#file-stmt').click();
+  }
   else if(a==='unc-apply')applyRule(+t.dataset.i);
   else if(a==='unc-more'){state.unc.limit+=15;render();}
   else if(a==='ext-cancel'){state.ext=null;state.msg='';render();}
@@ -1187,6 +1257,11 @@ document.addEventListener('click',function(e){
   else if(a==='demo-on')api('POST','/api/demo',{on:true}).then(function(){location.reload();},function(e){state.err=e.message;render();});
   else if(a==='demo-off')api('POST','/api/demo',{on:false}).then(function(){location.reload();},function(e){state.err=e.message;render();});
   else if(a==='open-safari'){var sm=$('#safari-msg');sm.textContent='Opening Safari...';api('POST','/api/open-in-safari',{}).then(function(){sm.textContent='Safari is open. Choose File, then Add to Dock.';},function(e){sm.textContent='Could not open Safari: '+e.message;});}
+  else if(a==='dup')setDup(t.dataset.id,t.dataset.same==='1');
+  else if(a==='rm-ask'){state.confirmRm=t.dataset.id;render();}
+  else if(a==='rm-no'){state.confirmRm=null;render();}
+  else if(a==='rm-yes')editAccount({id:t.dataset.id,remove:true});
+  else if(a==='dup-pick')setDup($('#dup-a').value+'>'+$('#dup-b').value,true);
   else if(a==='sample'){fetchSample();}
   else if(a==='refresh')refreshFromPlaid();
   else if(a==='goto-link')location.href='/link';
@@ -1195,14 +1270,19 @@ document.addEventListener('click',function(e){
   else if(a==='csv-import')importCsv();
   else if(a==='csv-cancel'){state.csv=null;if(state.bundle&&!state.bundle.accounts.length&&!state.bundle.transactions.length)state.bundle=null;render();}
   else if(a==='add-account'){
-    var nm=($('#na-name').value||'').trim();if(!nm)return;
-    var id=Core.slug(nm),n=1;while(state.bundle.accounts.some(function(x){return x.id===id;}))id=Core.slug(nm)+'-'+(++n);
+    var nm=($('#na-name').value||'').trim(),inst=($('#na-inst').value||'').trim();
+    if(!nm){$('#na-err').textContent='Give the account a name.';return;}
+    if(!state.bundle)state.bundle={format:'finance-bundle',version:1,generated_at:today(),accounts:[],transactions:[],liabilities:[]};
+    if(state.bundle.accounts.some(function(x){return x.name.toLowerCase()===nm.toLowerCase()&&(x.institution||'').toLowerCase()===inst.toLowerCase();})){$('#na-err').textContent='You already have an account with that name. Change its balance in the list instead.';return;}
+    var hiddenTyped=(state.dups&&state.dups.typed)||[];
+    var used=function(x){return state.bundle.accounts.concat(hiddenTyped).some(function(y){return y.id===x;});};
+    var id=Core.slug(nm),n=1;while(used(id))id=Core.slug(nm)+'-'+(++n);
     var na={id:id,name:nm,institution:($('#na-inst').value||'').trim(),kind:$('#na-kind').value,balance:Math.abs(+$('#na-bal').value||0),manual:true,as_of:today()};
     if(state.service){postImport([na],[],'csv',function(){return 'Added '+nm+'.';});return;}
     state.bundle.accounts.push(na);
     delete state.bundle.sample;setBundle(state.bundle,'Added '+nm+'.');
   }
-  else if(a==='save-bundle')download();
+  else if(a==='save-bundle'){download();window.scrollTo(0,0);}
   else if(a==='forget'){state.confirmForget=true;render();}
   else if(a==='forget-no'){state.confirmForget=false;render();}
   else if(a==='forget-yes'){try{localStorage.removeItem(KEY);}catch(x){}state.bundle=null;state.confirmForget=false;state.msg='';state.err='';state.tab='home';render();}

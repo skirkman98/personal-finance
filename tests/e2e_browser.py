@@ -65,6 +65,7 @@ HARNESS = r"""<!doctype html><meta charset=utf-8><body><iframe id=f src="/" styl
   var fc=d.getElementById('file-csv');fc.files=dt3.files;fc.dispatchEvent(new w.Event('change',{bubbles:true}));
   await until(function(){return S().csv&&S().csv.vals;});
   out.multi={acctCol:S().csv.acctCol,onlyOlder:S().csv.onlyOlder,map:S().csv.vals.map(function(x){var m=S().csv.acctMap[x.value];return x.value+'='+(m.to==='new'?'new:'+m.kind:m.to);}),mappingTable:!!d.querySelector('#m-am-0')};
+  [].forEach.call(d.querySelectorAll('[id^=m-ambal-]'),function(x){x.value='0';});
   d.querySelector('[data-act=csv-import]').click();
   await until(function(){return /^Added \d+ transactions across/.test(S().msg)||S().err;});
   out.multiAfter={msg:S().msg,err:S().err,merchants:S().bundle.transactions.map(function(t){return t.merchant;}).sort(),

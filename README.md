@@ -51,6 +51,8 @@ while the Mac is on and awake. `python3 -m pipeline phone off` turns it off. Hom
 
 ## How your history is kept
 
+- One real account is counted once. An account seen by two logins, or typed in and later connected, is left out of the totals
+  automatically when the match is certain and suggested on Home when it is only likely. Every choice can be reversed.
 - A row you imported yourself is **never deleted**. If Plaid later reports the same transaction, your row is kept but counted once.
 - Every imported row is also copied to an append-only archive, and saving refuses to run if any archived row would be missing.
 - Daily backups of the ledger are kept for 60 days.

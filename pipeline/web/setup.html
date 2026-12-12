@@ -23,7 +23,14 @@ ol.how{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px}
 .tip{background:var(--wash);border-radius:8px;padding:10px 12px;font-size:14px}
 section[hidden]{display:none}
 code{font-size:13px}
-</style></head><body><main>
+[hidden]{display:none!important}
+@media (prefers-color-scheme:dark){button,a.btn{color:#0b0b0b}button.sec,a.btn.sec{color:var(--link)}}
+:root[data-theme="light"]{--bg:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--ring:rgba(11,11,11,.12);--link:#1b64be;--crit:#c92f30;--good:#006c10;--wash:rgba(27,100,190,.08)}
+:root[data-theme="dark"]{--bg:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--ring:rgba(255,255,255,.12);--link:#6aabf1;--crit:#eb6263;--good:#53c556;--wash:rgba(106,171,241,.12)}
+:root[data-theme="light"] button,:root[data-theme="light"] a.btn{color:#fff}:root[data-theme="dark"] button,:root[data-theme="dark"] a.btn{color:#0b0b0b}
+:root[data-theme] button.sec,:root[data-theme] a.btn.sec,:root[data-theme] button.alt{color:var(--link)}
+</style><script>try{var t=localStorage.getItem('pf.theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script></head><body><main>
+<a href="/" style="color:var(--link);font-weight:600;text-decoration:none;align-self:flex-start">&larr; Back to Personal Finance</a>
 <h1>Set up Plaid</h1>
 <p class="muted" id="count">Step 1 of 3</p>
 <ul class="steps" aria-hidden="true"><li id="b1" class="on"></li><li id="b2"></li><li id="b3"></li></ul>
@@ -80,6 +87,7 @@ code{font-size:13px}
     INVALID_CLIENT_ID:'Plaid does not recognize that client ID. Copy it again from Developers, then Keys.',
     INVALID_SECRET:'Plaid did not accept that secret. Copy it again, and check you picked the right type (Production or Sandbox).',
     UNAUTHORIZED_ENVIRONMENT:'Your Plaid account does not have live bank access yet. Apply for it in the Plaid dashboard, or choose Sandbox to try the app with fake data.',
+    NETWORK:'Could not reach Plaid. Check your internet connection and try again.',
     NO_NETWORK:'Could not reach Plaid. Check your internet connection and try again.'};
   function looksOff(cid,sec){
     var hex=/^[0-9a-f]+$/i;

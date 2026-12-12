@@ -12,7 +12,13 @@ button{font:inherit;font-weight:600;padding:10px 14px;border-radius:8px;border:0
 button.alt{background:transparent;color:var(--link);border:1px solid var(--ring);padding:6px 10px}
 .muted{color:var(--ink2);font-size:14px}.err{color:var(--crit)}.ok{color:var(--good)}
 table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--ring)}
-</style></head><body><main>
+@media (prefers-color-scheme:dark){button{color:#0b0b0b}button.alt{color:var(--link)}}
+:root[data-theme="light"]{--bg:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--ring:rgba(11,11,11,.12);--link:#1b64be;--crit:#c92f30;--good:#006c10}
+:root[data-theme="dark"]{--bg:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--ring:rgba(255,255,255,.12);--link:#6aabf1;--crit:#eb6263;--good:#53c556}
+:root[data-theme="light"] button,:root[data-theme="light"] a.btn{color:#fff}:root[data-theme="dark"] button,:root[data-theme="dark"] a.btn{color:#0b0b0b}
+:root[data-theme] button.sec,:root[data-theme] a.btn.sec,:root[data-theme] button.alt{color:var(--link)}
+</style><script>try{var t=localStorage.getItem('pf.theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script></head><body><main>
+<a href="/" style="color:var(--link);font-weight:600;text-decoration:none;align-self:flex-start">&larr; Back to Personal Finance</a>
 <h1>Connect a bank</h1>
 <div class="panel">
 <label>What kind of account?<select id="kind">
@@ -28,7 +34,8 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;p
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
 <script>
 (async function(){
-  var msg=document.getElementById('msg'),token=(await (await fetch('/api/session')).json()).token;
+  var msg=document.getElementById('msg'),session=await (await fetch('/api/session')).json(),token=session.token;
+  if(!session.configured){location.replace('/setup');return;}   // no keys yet: the wizard comes first
   var H={'Content-Type':'application/json','X-Household-Token':token};
   async function post(u,b){var r=await fetch(u,{method:'POST',headers:H,body:JSON.stringify(b)});var j=await r.json();if(!r.ok)throw new Error((j.error||'failed')+(j.code?' ('+j.code+')':''));return j;}
   function say(t,c){msg.className=c||'muted';msg.textContent=t;}
@@ -49,7 +56,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;p
           try{
             if(!itemId){say('Saving...');var r=await post('/api/link/exchange',{public_token:pub,kind:kind,institution_name:(meta.institution||{}).name||''});say('Connected '+r.institution+' ('+r.accounts+' accounts). Refreshing...','ok');}
             else say('Logged in again. Refreshing...','ok');
-            await post('/api/refresh',{});await list();say('Done. Connect another, or close this tab.','ok');
+            await post('/api/refresh',{});await list();say('Done. Connect another, or go back to Personal Finance.','ok');
           }catch(e){say(e.message,'err');}
         },
         onExit:function(err){if(err)say('Plaid: '+(err.display_message||err.error_message||err.error_code),'err');else say('Closed.');}

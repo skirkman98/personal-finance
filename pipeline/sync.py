@@ -9,7 +9,7 @@ Balances, holdings and liabilities have no history at Plaid, so a missed day is 
 """
 from datetime import date
 
-from . import accounts as acc, plaid_api, store
+from . import accounts as acc, dedup, plaid_api, store
 from .categorize import apply as categorize_rows
 from .ledger import Ledger
 
@@ -123,8 +123,12 @@ def sync_balances(creds, log, errors):
             errors.append({"institution": name, "step": "balances", "code": e.code, "message": e.message})
             log("%s: balances FAILED (%s)" % (name, e.code))
             continue
+        learned = False
         for a in r["accounts"]:
             meta = item["accounts"].get(a["account_id"], {})
+            for key, value in (("mask", a.get("mask")), ("persistent_id", a.get("persistent_account_id"))):
+                if isinstance(meta, dict) and value and meta.get(key) != value:
+                    meta[key], learned = value, True
             b = a.get("balances") or {}
             rec = {"date": today, "institution": name, "src": acc.account_src(item["accounts"], a["account_id"]),
                    "type": meta.get("type"), "subtype": meta.get("subtype"),
@@ -136,6 +140,8 @@ def sync_balances(creds, log, errors):
                 history.append(rec)
                 by_key[k] = len(history) - 1
             count += 1
+        if learned:
+            store.write_json(fp, item, indent=2)
         log("%s: %d accounts" % (name, len(r["accounts"])))
     store.write_json(p, history)
     return count
@@ -272,12 +278,24 @@ def sync_liabilities(creds, log, errors):
     return len(rows)
 
 
+def separate_logins(ledger):
+    """Accounts with the same name under two logins must not share one balance row."""
+    items = list(store.institutions())
+    changed, renamed = dedup.unique_labels(items, ledger.rows)
+    if renamed:
+        ledger.save()
+    for fp, item in items:
+        if fp in changed:
+            store.write_json(fp, item, indent=2)
+
+
 def refresh(log=print):
     """Run every step. Returns {"ok", "errors", "counts"}; ok is False if any institution failed."""
     creds = plaid_api.credentials()
     cfg = store.config()
     errors, counts = [], {}
     ledger = Ledger.load()
+    separate_logins(ledger)
     counts["transactions"] = sync_transactions(creds, ledger, cfg.get("include_deposits", False), log, errors)
     active_items = {i["item_id"] for _, i in store.institutions() if i.get("item_id")}
     marked = ledger.reconcile(active_items)  # marks, never deletes: manual history stays in the file

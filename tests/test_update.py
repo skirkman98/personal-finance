@@ -42,6 +42,11 @@ class UpdateTests(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.home, "current", "app", "finance.html")))
         self.assertTrue(update.update().startswith("up to date"))
 
+    def test_scheduled_run_leaves_a_source_checkout_alone(self):
+        make_release(self.base, "v0.2.0")
+        update.scheduled()
+        self.assertIsNone(update.installed_tag())
+
     def test_check_only_changes_nothing(self):
         make_release(self.base, "v0.2.0")
         self.assertTrue(update.update(check_only=True).startswith("available v0.2.0"))

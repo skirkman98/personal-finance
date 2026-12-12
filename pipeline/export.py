@@ -3,7 +3,7 @@ import json
 import os
 from datetime import date, datetime
 
-from . import accounts as acc, history as hist_mod, store
+from . import accounts as acc, dedup, history as hist_mod, store
 
 KINDS = ("cash", "investment", "retirement", "illiquid", "credit", "loan")
 
@@ -30,9 +30,15 @@ def build():
         raise RuntimeError("No accounts yet. Import a bank file or connect a bank first.")
     latest = max((r["date"] for r in history), default=date.today().isoformat())
 
+    plaid_now, typed_now, choices = dedup.current(history, manual_rows)
+    pairs = dedup.find(plaid_now, typed_now, choices)
+    twins = {p["drop"]: p["keep"] for p in pairs if p["same"] and p["type"] == "login"}    # second logins
+    merged = {p["drop"]: p["keep"] for p in pairs if p["same"] and p["type"] == "typed"}   # typed-in id -> its Plaid src
+    history = dedup.fold(history, pairs)
+
     terms = cfg.get("card_terms") or {}  # typed-in APR and limit for cards Plaid does not report them for; Plaid wins when it has one
     accounts, id_by_src = [], {}
-    for r in (r for r in history if r["date"] == latest):
+    for r in dedup.reporting(history, set(merged.values())):
         aid = acc.slug(r["src"].split(":", 1)[1] + "-" + r["institution"])
         kind = acc.KIND.get(acc.bucket_for(r["type"], r["subtype"]), "investment")
         a = {"id": aid, "name": names.get(r["src"], r["src"].split(":", 1)[1]),
@@ -46,8 +52,12 @@ def build():
 
     for m in store.read_json(store.path("manual.json"), []) or []:
         aid = m.get("id") or acc.slug(m["name"] + "-" + m["institution"])
+        if aid in merged:
+            continue
         accounts.append({"id": aid, "name": m["name"], "institution": m["institution"],
                          "kind": m.get("kind", "investment"), "balance": round(float(m["balance"]), 2), "manual": True})
+        if m.get("was"):
+            accounts[-1]["was"] = m["was"]
         lim = m.get("limit") or (terms.get(m.get("src")) or {}).get("limit")
         if m.get("kind") == "credit" and lim:
             accounts[-1]["limit"] = round(float(lim), 2)
@@ -57,6 +67,31 @@ def build():
     txns, unmapped = [], set()
     from .ledger import Ledger
     ledger_rows = Ledger.load().active()
+    if twins:  # a second login's transactions only fill in where the first login has none yet, or any longer
+        span = {}
+        for t in ledger_rows:
+            if t.get("source") == "plaid":
+                lo, hi = span.get(t["account"], (t["date"], t["date"]))
+                span[t["account"]] = (min(lo, t["date"]), max(hi, t["date"]))
+        folded = []
+        for t in ledger_rows:
+            keep = twins.get(t["account"])
+            if keep is None:
+                folded.append(t)
+            elif keep not in span or not span[keep][0] <= t["date"] <= span[keep][1]:
+                folded.append(dict(t, account=keep))
+        ledger_rows = folded
+    typed_srcs = {m["src"]: merged[m.get("id") or acc.slug(m["name"] + "-" + m["institution"])] for m in manual_rows
+                  if m.get("src") and (m.get("id") or acc.slug(m["name"] + "-" + m["institution"])) in merged}
+    if typed_srcs:  # their older transactions move to the Plaid account; from Plaid's first day on, Plaid's rows stand
+        first = {}
+        for r in history:
+            first[r["src"]] = min(first.get(r["src"], r["date"]), r["date"])
+        for t in ledger_rows:
+            if t.get("source") == "plaid":
+                first[t["account"]] = min(first.get(t["account"], t["date"]), t["date"])
+        ledger_rows = [dict(t, account=typed_srcs[t["account"]]) if t["account"] in typed_srcs else t for t in ledger_rows
+                       if t["account"] not in typed_srcs or t["date"] < first[typed_srcs[t["account"]]]]
     for t in ledger_rows:  # rows covered by another source are excluded, never deleted
         aid = id_by_src.get(t["account"])
         if not aid:
@@ -89,7 +124,26 @@ def build():
             l.setdefault("apr", t["apr"])
 
     imported = (store.read_json(store.path("balances", "imported_balances.json"), {}) or {}).get("series", [])
-    full_hist, partial_hist = hist_mod.build_all(history, ledger_rows, store.read_json(store.path("balances", "manual_history.json"), []) or [], imported)
+    typed_hist = store.read_json(store.path("balances", "manual_history.json"), []) or []
+    first_day = min((r["date"] for r in history), default=None)
+    for key, src in merged.items():  # what was typed in stands for the days before Plaid reported the account
+        points = sorted((h for h in typed_hist if h["key"] == key), key=lambda h: h["date"])
+        start = min((r["date"] for r in history if r["src"] == src), default=None)
+        until = None  # a bank or card account: from its first Plaid transaction on, the ledger carries the balance
+        if src.startswith(("bank:", "card:")):
+            until = min((t["date"] for t in ledger_rows if t["account"] == src and t.get("source") == "plaid"), default=None)
+        if start and until:
+            start = min(start, until)
+        points = [{"date": h["date"], "balance": h["balance"]} for h in points if start and h["date"] < start]
+        if points and not any(src in g.get("srcs", []) for g in imported):
+            if first_day < points[0]["date"]:  # the first typed balance is held backward, as it was before the match
+                points.insert(0, {"date": first_day, "balance": points[0]["balance"]})
+            group = {"srcs": [src], "points": points + [{"date": start, "balance": points[-1]["balance"]}]}
+            if until:
+                group["until"] = start
+            imported = imported + [group]
+    typed_hist = [h for h in typed_hist if h["key"] not in merged]
+    full_hist, partial_hist = hist_mod.build_all(history, ledger_rows, typed_hist, imported)
 
     bundle = {"format": "finance-bundle", "version": 1, "generated_at": date.today().isoformat(),
               "generated_at_ts": datetime.now().isoformat(timespec="seconds"),
@@ -147,6 +201,8 @@ def _income_block(raw):
 
 def write(log=print):
     snapshot_manual()
+    history = store.read_json(store.path("balances", "history.json"), []) or []
+    dedup.remember(dedup.find(*dedup.current(history, store.read_json(store.path("manual.json"), []) or [])))
     bundle, unmapped = build()
     out = store.path("exports", "finance-bundle.json")
     store.write_json(out, bundle)

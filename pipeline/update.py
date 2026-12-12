@@ -150,6 +150,13 @@ def update(check_only=False, log=print):
     return "updated %s" % tag
 
 
+def scheduled():
+    """Update from the scheduled job. Only an installed copy updates itself; a source checkout is left alone."""
+    running = os.path.realpath(__file__)
+    if running.startswith(os.path.realpath(os.path.join(app_home(), "versions")) + os.sep):
+        main(["pipeline", "update", "--quiet"])
+
+
 def main(argv):
     try:
         print(update(check_only="--check" in argv, log=(lambda *_: None) if "--quiet" in argv else print))

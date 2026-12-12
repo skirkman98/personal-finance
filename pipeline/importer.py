@@ -1,7 +1,7 @@
 """Bring manually captured transactions (a bank CSV imported in the app, or another finance bundle) into the ledger."""
 import os
 
-from . import accounts as acc, categorize, export, ledger, store
+from . import accounts as acc, categorize, dedup, export, ledger, store
 
 
 def mid(m):
@@ -12,14 +12,47 @@ def account_index():
     """{bundle account id: ledger src} for every account the household has: Plaid-backed and typed-in."""
     idx = {}
     hist = store.read_json(store.path("balances", "history.json"), []) or []
-    latest = max((r["date"] for r in hist), default=None)
-    for r in hist:
-        if r["date"] == latest:
-            idx[acc.slug(r["src"].split(":", 1)[1] + "-" + r["institution"])] = r["src"]
+    manual = store.read_json(store.path("manual.json"), []) or []
+    pairs = dedup.find(*dedup.current(hist, manual))
+    merged = {p["keep"] for p in pairs if p["same"] and p["type"] == "typed"}
+    for r in dedup.reporting(dedup.fold(hist, pairs), merged):
+        idx[acc.slug(r["src"].split(":", 1)[1] + "-" + r["institution"])] = r["src"]
     for m in store.read_json(store.path("manual.json"), []) or []:
         idx[mid(m)] = m.get("src") or "manual:" + mid(m)
     idx.update(store.config().get("account_aliases", {}))  # bundle id -> src, for CSV accounts later linked to Plaid
     return idx
+
+
+def edit_account(account_id, name=None, remove=False):
+    """Rename or remove a typed-in account. Its imported transactions stay in the ledger; a removed account's are just
+    not shown. Returns False if there is no such typed-in account."""
+    manual = store.read_json(store.path("manual.json"), []) or []
+    found = next((m for m in manual if mid(m) == account_id), None)
+    name = str(name or "").strip()[:80]
+    if not found:
+        raise ValueError("only a typed-in account can be renamed or removed")
+    if not remove:
+        if not name:
+            raise ValueError("an account needs a name")
+        taken = {(m["name"].lower(), m["institution"].lower()) for m in manual if m is not found}
+        if (name.lower(), found["institution"].lower()) in taken:
+            raise ValueError("you already have an account with that name")
+    found["id"] = account_id  # the id stays put, so history and transactions follow a new name
+    if remove:
+        manual.remove(found)
+        p = store.path("balances", "manual_history.json")
+        store.write_json(p, [h for h in (store.read_json(p, []) or []) if h["key"] != account_id])
+    else:
+        found["was"] = [w for w in found.get("was", []) if w != found["name"]] + [found["name"]]
+        found["name"] = name
+    store.write_json(store.path("manual.json"), manual, indent=1)
+    try:
+        export.write()
+    except RuntimeError:  # nothing left to show
+        out = store.path("exports", "finance-bundle.json")
+        if os.path.exists(out):
+            os.remove(out)
+    return True
 
 
 def _save_raw(raw):

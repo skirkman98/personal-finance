@@ -20,7 +20,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-from . import __version__, categorize, export, extract, importer, ledger, linking, plaid_api, run, store
+from . import __version__, categorize, dedup, export, extract, importer, ledger, linking, plaid_api, run, store
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
@@ -221,6 +221,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, b)
         if path == "/api/extract/key":
             return self._send(200, {"present": extract.key_present()})
+        if path == "/api/dedup":
+            if self.server.demo:
+                return self._send(200, {"pairs": [], "typed": [], "plaid": []})
+            history = store.read_json(store.path("balances", "history.json"), []) or []
+            plaid, typed, choices = dedup.current(history, store.read_json(store.path("manual.json"), []) or [])
+            return self._send(200, {"pairs": dedup.find(plaid, typed, choices), "typed": typed,
+                                    "plaid": [{k: p[k] for k in ("src", "name", "institution", "balance", "kind")} for p in plaid]})
         if path == "/api/items":
             return self._send(200, {"items": linking.items_health()})
         if path == "/api/retirement-store":   # saved Retirement versions live in the data folder, not only in one browser
@@ -246,7 +253,7 @@ class Handler(BaseHTTPRequestHandler):
             self.server.demo = bool(body.get("on"))
             return self._send(200, {"demo": self.server.demo})
         if self.server.demo and path in ("/api/refresh", "/api/import", "/api/link/token", "/api/link/exchange", "/api/setup",
-                                         "/api/extract", "/api/extract/commit", "/api/extract/key", "/api/rules"):
+                                         "/api/extract", "/api/extract/commit", "/api/extract/key", "/api/rules", "/api/dedup", "/api/account"):
             return self._err(409, "You are exploring demo data. Exit the demo first.", code="DEMO")
         if path == "/api/refresh":
             started = self.server.refresh.start()
@@ -287,6 +294,29 @@ class Handler(BaseHTTPRequestHandler):
             accts, txns = extract.to_import(sts, ch)
             n = importer.import_transactions(accts, txns, "csv", only_older=bool(body.get("only_older")))
             return self._send(200, n)
+        if path == "/api/dedup":     # "same account" or "two accounts"; only the choice is stored, so it can be reversed
+            pid, same = str(body.get("id") or ""), body.get("same")
+            if ">" not in pid or not isinstance(same, bool):
+                return self._err(400, "expected an id and whether they are the same account")
+            with store.lock():
+                history = store.read_json(store.path("balances", "history.json"), []) or []
+                plaid, typed, choices = dedup.current(history, store.read_json(store.path("manual.json"), []) or [])
+                drop, _, keep = pid.partition(">")
+                rows = dict({p["src"]: p for p in plaid}, **{m["id"]: m for m in typed})
+                if drop not in rows or keep not in rows or drop == keep or not dedup.compatible(rows[drop]["kind"], rows[keep]["kind"]):
+                    return self._err(400, "those two cannot be the same account: they are different kinds")
+                cfg = store.config()
+                cfg["dedup"] = dedup.choose(choices, pid, same, {m["id"] for m in typed})
+                store.write_json(store.path("config.json"), cfg, indent=1)
+                export.write()
+            return self._send(200, {"ok": True})
+        if path == "/api/account":   # rename or remove a typed-in account
+            try:
+                with store.lock():
+                    importer.edit_account(str(body.get("id") or ""), body.get("name"), bool(body.get("remove")))
+            except ValueError as e:
+                return self._err(400, str(e))
+            return self._send(200, {"ok": True})
         if path == "/api/rules":     # teach the app a merchant: one new rule, then everything is recategorized
             try:
                 if body.get("dry_run"):
