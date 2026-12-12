@@ -21,7 +21,7 @@ def _d(s):
 
 
 def _kind(r):
-    return acc.KIND.get(acc.bucket_for(r["type"], r["subtype"]), "investment")
+    return acc.kind_for(r["type"], r["subtype"])
 
 
 def _ledger_backed(src, rows):

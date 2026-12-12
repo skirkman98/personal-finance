@@ -19,6 +19,8 @@ def create_link_token(kind="bank", item_id=None, creds=None):
         if not item:
             raise plaid_api.PlaidError("UNKNOWN_ITEM", "no linked bank with that id")
         payload["access_token"] = item["access_token"]
+        if acc.of_types(item["accounts"], "credit", "loan"):  # Re-login also grants card APRs and loan details
+            payload["additional_consented_products"] = ["liabilities"]
     else:
         if kind not in KINDS:
             raise plaid_api.PlaidError("BAD_KIND", "kind must be one of %s" % sorted(KINDS))
@@ -26,6 +28,8 @@ def create_link_token(kind="bank", item_id=None, creds=None):
         payload["products"] = products
         if optional:
             payload["required_if_supported_products"] = optional
+        if kind == "bank":  # one bank login often holds a card or a mortgage too
+            payload["additional_consented_products"] = ["liabilities"]
         if "transactions" in products:
             payload["transactions"] = {"days_requested": 730}  # honored only at first link; institutions may cap it lower
     return plaid_api.call("/link/token/create", payload, creds)["link_token"]

@@ -609,8 +609,6 @@ function viewHome(){
     var steps=[[hasAcc,'Bring in your accounts: '+(configured?'connect a bank, ':'')+'import a bank file, or type in a balance below.'],[tx>0,'Add your transactions: import bank files (one file can hold many accounts)'+(configured?', or refresh from Plaid.':'.')],[false,'Look at Net Worth and Spending to see where you stand.'],[false,'Open Retirement and click Load my accounts.']];
     h+='<section class="card"><h2>Getting started</h2><ol class="steps">'+steps.map(function(x){return '<li'+(x[0]?' class="done"':'')+'>'+x[1]+'</li>';}).join('')+'</ol></section>';
   }
-  var pending=!!(state.dups&&state.dups.pairs.some(function(p){return !p.same&&!p.decided;}));
-  if(svc&&!demo&&pending)h+=dupPanel();
   if(hasAcc)h+=accountsPanel();
   var btns=(hasAcc?'':plaidBtns)+'<button'+(configured?'':' class="pri"')+' data-act="pick-csv">Import bank files</button>';
   if(svc&&!demo)btns+='<button data-act="pick-stmt">Read a statement (PDF or screenshot)</button>';
@@ -622,8 +620,8 @@ function viewHome(){
   if(state.ext)h+=extractPanel();
   h+='</section>';
   if(!hasAcc&&svc&&!demo)h+='<section class="card"><h2>Add an account</h2>'+addForm()+'</section>';
-  var more=(svc&&!demo&&!pending?dupPanel():'')
-   +'<section class="card"><h2>Backup and demo</h2><div class="row">'+(b?'<button data-act="save-bundle">Save a backup</button>':'')+'<button data-act="open-bundle">Open a backup file</button>'+(hasAcc?demoBtn:'')+'</div></section>';
+  if(svc&&!demo)h+=dupPanel();
+  var more='<section class="card"><h2>Backup and demo</h2><div class="row">'+(b?'<button data-act="save-bundle">Save a backup</button>':'')+'<button data-act="open-bundle">Open a backup file</button>'+(hasAcc?demoBtn:'')+'</div></section>';
   if(svc&&!demo)more+=extractKeyCard();
   if(svc)more+=dockPanel();
   if(svc&&!demo&&/^(127\.0\.0\.1|localhost)$/.test(location.hostname))more+=phonePanel();
@@ -650,7 +648,10 @@ function dupPanel(){
   if(chosen)pick='<details'+(state.dupA?' open':'')+'><summary>Mark a duplicate yourself</summary><div class="formgrid"><label>Typed-in account<select id="dup-a">'
     +typed.map(function(a){return '<option value="'+esc(a.id)+'"'+(a.id===chosen.id?' selected':'')+'>'+esc(a.name)+' ('+money(a.balance)+')</option>';}).join('')+'</select></label><label>Is the same as<select id="dup-b">'
     +fits(chosen).map(function(a){return '<option value="'+esc(a.src)+'">'+esc(a.name)+', '+esc(a.institution)+' ('+money(a.balance)+')</option>';}).join('')+'</select></label></div><div><button data-act="dup-pick">Count once</button></div></details>';
-  return '<section class="card" id="dups"><h2>Duplicate accounts</h2>'+(d.pairs.length?d.pairs.map(line).join(''):'<p class="muted" style="margin:0">None found.</p>')+pick+'</section>';
+  /* its own dropdown; it opens by itself while something is waiting for a decision */
+  var waiting=d.pairs.filter(function(p){return !p.same&&!p.decided;}).length;
+  var open=state.dupsOpen!=null?state.dupsOpen:waiting>0;
+  return '<details class="card" id="dups"'+(open?' open':'')+'><summary>Duplicate accounts'+(waiting?' ('+waiting+' to check)':'')+'</summary>'+(d.pairs.length?d.pairs.map(line).join(''):'<p class="muted" style="margin:0">None found.</p>')+pick+'</details>';
 }
 function setDup(id,same){
   api('POST','/api/dedup',{id:id,same:same}).then(afterChange,function(e){state.msg='';state.err=e.message;render();window.scrollTo(0,0);});
@@ -664,11 +665,11 @@ document.addEventListener('change',function(e){
   if(t.id==='dup-a'){state.dupA=t.value;render();}
   else if(t.dataset&&t.dataset.rename!=null){var a=state.bundle.accounts[+t.dataset.rename];if(a)editAccount({id:a.id,name:t.value.trim()});}
 });
-document.addEventListener('toggle',function(e){if(e.target.id==='settings')state.settingsOpen=e.target.open;},true);
+document.addEventListener('toggle',function(e){if(e.target.id==='settings')state.settingsOpen=e.target.open;if(e.target.id==='dups')state.dupsOpen=e.target.open;},true);
 function accountsPanel(){
   var b=state.bundle;
-  return '<section class="card"><h2>Your accounts</h2><p class="muted" style="margin:0;font-size:14px">Type in balances for accounts a file cannot give you. For cards and loans, enter the amount owed as a positive number.</p><div class="tablewrap"><table class="accts"><thead><tr><th>Name</th><th>Institution</th><th>Type</th><th class="n">Balance</th><th></th></tr></thead><tbody>'
-   +b.accounts.map(function(a,i){var edit=state.service&&!state.service.demo&&a.manual;
+  return '<section class="card"><h2>Your accounts</h2><p class="muted" style="margin:0;font-size:14px">Click a name to change it. Type in balances for accounts a file cannot give you. For cards and loans, enter the amount owed as a positive number.</p><div class="tablewrap"><table class="accts"><thead><tr><th>Name</th><th>Institution</th><th>Type</th><th class="n">Balance</th><th></th></tr></thead><tbody>'
+   +b.accounts.map(function(a,i){var edit=state.service&&!state.service.demo;
      return '<tr><td>'+(edit?'<input type="text" value="'+esc(a.name)+'" data-rename="'+i+'" aria-label="Name of '+esc(a.name)+'">':esc(a.name))+'</td><td class="muted">'+esc(a.institution)+'</td><td>'+esc(Core.KIND_LABEL[a.kind])+'</td><td class="n"><input type="number" step="0.01" min="0" value="'+a.balance+'" data-bal="'+i+'" aria-label="Balance for '+esc(a.name)+'" style="width:130px;text-align:right"'+(state.service&&!a.manual?' disabled title="This balance comes from Plaid"':'')+'></td><td>'+(state.service?(a.manual?'<span class="tag">typed in</span> '+(state.confirmRm===a.id?'<button class="danger x" data-act="rm-yes" data-id="'+esc(a.id)+'">Yes, remove</button> <button class="x" data-act="rm-no">Keep</button>':'<button class="x" data-act="rm-ask" data-id="'+esc(a.id)+'" aria-label="Remove '+esc(a.name)+'">Remove</button>'):'<span class="tag">Plaid</span>'):'<button class="danger x" data-del="'+i+'" aria-label="Remove '+esc(a.name)+'">Remove</button>')+'</td></tr>';}).join('')
    +'</tbody></table></div>'
    +'<h3 style="margin-top:8px">Add an account</h3>'+addForm()+'</section>';

@@ -18,6 +18,44 @@ def label(acct):
     return {"src": "%s:%s" % (SRC_PREFIX.get(t, t), name), "type": t, "subtype": acct.get("subtype")}
 
 
+WORDS = {"IRA": "IRA", "CKG": "Checking", "SAV": "Savings", "401K": "401(k)", "403B": "403(b)", "HSA": "HSA", "UTMA": "UTMA",
+         "UGMA": "UGMA", "CD": "CD", "SEP": "SEP"}
+
+
+def pretty(src):
+    """A readable name from a src. Banks that send codes (ROLLOVER_IRA, JOINT_TENANTS_WROS) are cleaned up; names that
+    already read like names are left as they are."""
+    name = src.split(":", 1)[1].split(" \u00b7\u00b7")[0]  # the suffix that keeps two logins apart is not for reading
+    m = re.match(r"^(.*?)(?: \(([a-z0-9 ]+)\))?$", name)
+    base, kind = m.group(1), m.group(2) or ""
+    if not ("_" in base or (base == base.upper() and re.search("[A-Z]", base))):
+        return name
+    words = [w for w in base.replace("_", " ").split() if w.upper() not in ("WROS", "TENANTS", "JTWROS")]
+    text = " ".join(WORDS.get(w.upper(), w.capitalize()) for w in words) or name
+    if kind == "529":
+        return "529 Plan"
+    if text in ("Joint", "Individual"):
+        text += " Brokerage"
+    return text
+
+
+def display_names(rows, custom):
+    """{src: name to show} for [(src, institution, last four digits or None)]. A person's own name for an account wins.
+    Accounts that would read the same at one institution get their last four digits."""
+    auto = {src: pretty(src) for src, _, _ in rows}
+    seen = {}
+    for src, inst, _ in rows:
+        if src not in custom:
+            seen.setdefault((inst, auto[src]), []).append(src)
+    out = {src: custom.get(src, auto[src]) for src, _, _ in rows}
+    mask = {src: m for src, _, m in rows}
+    for srcs in seen.values():
+        if len(srcs) > 1:
+            for n, src in enumerate(sorted(srcs), 1):
+                out[src] = "%s \u00b7\u00b7%s" % (auto[src], mask[src]) if mask[src] else "%s (%d)" % (auto[src], n)
+    return out
+
+
 def build_accounts_map(plaid_accounts):
     """{account_id: {src, type, subtype}}. Accounts whose names collide inside one Item (Fidelity calls a 401k, a Roth and an
     IRA all "Investment") get their subtype appended so nothing collapses onto one src."""
@@ -55,3 +93,10 @@ def bucket_for(acct_type, subtype):
 
 
 KIND = {"cash": "cash", "retirement": "retirement", "investments": "investment", "liability": "credit"}
+
+
+def kind_for(acct_type, subtype):
+    """The app's account kind. A mortgage or other loan is a loan, not a credit card."""
+    if acct_type == "loan":
+        return "loan"
+    return KIND.get(bucket_for(acct_type, subtype), "investment")

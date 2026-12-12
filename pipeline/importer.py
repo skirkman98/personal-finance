@@ -30,7 +30,18 @@ def edit_account(account_id, name=None, remove=False):
     found = next((m for m in manual if mid(m) == account_id), None)
     name = str(name or "").strip()[:80]
     if not found:
-        raise ValueError("only a typed-in account can be renamed or removed")
+        src = account_index().get(account_id)
+        if remove or not src:
+            raise ValueError("only a typed-in account can be removed")
+        cfg = store.config()
+        names = dict(cfg.get("account_names") or {})
+        if name:
+            names[src] = name
+        else:
+            names.pop(src, None)  # an emptied box goes back to the bank's own name
+        store.write_json(store.path("config.json"), dict(cfg, account_names=names), indent=1)
+        export.write()
+        return True
     if not remove:
         if not name:
             raise ValueError("an account needs a name")

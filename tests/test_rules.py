@@ -83,5 +83,17 @@ class Service(Base):
         self.assertEqual(self.req("POST", "/api/rules", {"pattern": "quirky", "category": "Groceries"})[0], 409)
 
 
+class GovernmentPayments(unittest.TestCase):
+    def test_taxes_are_not_charity_and_old_rows_are_repaired(self):
+        tax = {"primary": "GOVERNMENT_AND_NON_PROFIT", "detailed": "GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT"}
+        gift = {"primary": "GOVERNMENT_AND_NON_PROFIT", "detailed": "GOVERNMENT_AND_NON_PROFIT_DONATIONS"}
+        dmv = {"primary": "GOVERNMENT_AND_NON_PROFIT", "detailed": "GOVERNMENT_AND_NON_PROFIT_GOVERNMENT_DEPARTMENTS_AND_AGENCIES"}
+        giving = "Charitable Giving & Gifts"
+        self.assertEqual(categorize.categorize("COUNTY TREASURER", giving, tax, []), "Taxes")
+        self.assertEqual(categorize.categorize("COUNTY TREASURER", None, tax, []), "Taxes")
+        self.assertEqual(categorize.categorize("SHELTER", None, gift, []), giving)
+        self.assertEqual(categorize.categorize("DMV", giving, dmv, []), "Other")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -217,11 +217,13 @@ def current(history, manual):
         m = meta.get(r["src"], {})
         plaid.append({"src": r["src"], "date": r["date"], "item": m.get("item"), "linked": m.get("linked"), "order": m.get("order", 10 ** 6), "mask": m.get("mask"),
                       "pid": m.get("persistent_id"), "type": r["type"], "subtype": r["subtype"],
-                      "name": names.get(r["src"], r["src"].split(":", 1)[1]),
                       "institution": inst_names.get(r["institution"], r["institution"]),
-                      "kind": acc.KIND.get(acc.bucket_for(r["type"], r["subtype"]), "investment"),
+                      "kind": acc.kind_for(r["type"], r["subtype"]),
                       "balance": round(abs(r["current"] or 0.0), 2)})
     plaid.sort(key=lambda p: p["order"])
+    shown = acc.display_names([(p["src"], p["institution"], p["mask"]) for p in plaid], names)
+    for p in plaid:
+        p["name"] = shown[p["src"]]
     typed = [{"id": m.get("id") or acc.slug(m["name"] + "-" + m["institution"]), "name": m["name"],
               "institution": m["institution"], "kind": m.get("kind", "investment"), "balance": round(float(m["balance"]), 2)}
              for m in manual]

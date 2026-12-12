@@ -3,7 +3,7 @@ import tempfile
 import unittest
 
 os.environ.setdefault("HOUSEHOLD_DATA", tempfile.mkdtemp())
-from pipeline import dedup, export, store, sync  # noqa: E402
+from pipeline import dedup, export, importer, store, sync  # noqa: E402
 from pipeline.ledger import Ledger  # noqa: E402
 
 
@@ -162,6 +162,26 @@ class Dedup(unittest.TestCase):
                          "merchant": "x", "source": "plaid", "category": "Other"})
         led.save()
         self.assertEqual(export.build()[0]["history"][0]["date"], "2026-01-01")
+
+    def test_a_mortgage_is_a_loan_not_a_credit_card(self):
+        it = {"institution_name": "Chase", "item_id": "i", "access_token": "t", "kind": "bank",
+              "accounts": {"1": {"src": "loan:Mortgage", "type": "loan", "subtype": "mortgage"}}}
+        row = dict(snap("loan:Mortgage", 1000), institution="Chase", type="loan", subtype="mortgage")
+        self.household([it], [row])
+        self.assertEqual([a["kind"] for a in export.build()[0]["accounts"]], ["loan"])
+
+    def test_bank_codes_read_like_names_and_any_account_can_be_renamed(self):
+        a = item("mom", "2026-12-01", [("invest:ROLLOVER_IRA", "1111"), ("invest:JOINT_TENANTS_WROS (brokerage)", "2222")])
+        b = item("dad", "2026-12-02", [("invest:ROLLOVER_IRA \u00b7\u00b79rzx", "3333")])
+        self.household([a, b], [snap("invest:ROLLOVER_IRA", 1), snap("invest:JOINT_TENANTS_WROS (brokerage)", 2),
+                                snap("invest:ROLLOVER_IRA \u00b7\u00b79rzx", 3)])
+        names = lambda: sorted(x["name"] for x in export.build()[0]["accounts"])
+        self.assertEqual(names(), ["Joint Brokerage", "Rollover IRA \u00b7\u00b71111", "Rollover IRA \u00b7\u00b73333"])
+        ids = sorted(x["id"] for x in export.build()[0]["accounts"])
+        rid = [x["id"] for x in export.build()[0]["accounts"] if x["name"].endswith("3333")][0]
+        importer.edit_account(rid, "Dad rollover IRA")
+        self.assertIn("Dad rollover IRA", names())
+        self.assertEqual(sorted(x["id"] for x in export.build()[0]["accounts"]), ids)
 
     def test_ledger_rows_follow_a_renamed_account(self):
         a = item("mom", "2026-12-01", [("bank:Checking", "1111")])

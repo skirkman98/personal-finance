@@ -38,15 +38,20 @@ def build():
 
     terms = cfg.get("card_terms") or {}  # typed-in APR and limit for cards Plaid does not report them for; Plaid wins when it has one
     accounts, id_by_src = [], {}
-    for r in dedup.reporting(history, set(merged.values())):
+    masks = {m["src"]: m.get("mask") for _, item in store.institutions() for m in item["accounts"].values()}
+    current = dedup.reporting(history, set(merged.values()))
+    shown = acc.display_names([(r["src"], inst_names.get(r["institution"], r["institution"]), masks.get(r["src"])) for r in current], names)
+    for r in current:
         aid = acc.slug(r["src"].split(":", 1)[1] + "-" + r["institution"])
-        kind = acc.KIND.get(acc.bucket_for(r["type"], r["subtype"]), "investment")
-        a = {"id": aid, "name": names.get(r["src"], r["src"].split(":", 1)[1]),
+        kind = acc.kind_for(r["type"], r["subtype"])
+        a = {"id": aid, "name": shown[r["src"]],
              "institution": inst_names.get(r["institution"], r["institution"]), "kind": kind,
              "balance": round(abs(r["current"] or 0.0), 2), "as_of": latest}
         limit = r.get("limit") or (terms.get(r["src"]) or {}).get("limit")
         if kind == "credit" and limit:
             a["limit"] = round(limit, 2)
+        if r["src"] in names:  # a bank file still finds it by the name the bank uses
+            a["was"] = [acc.pretty(r["src"])]
         accounts.append(a)
         id_by_src[r["src"]] = aid
 

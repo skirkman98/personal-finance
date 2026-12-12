@@ -16,9 +16,11 @@ PFC_MAP = {
     "MEDICAL": "Health & Personal Care", "PERSONAL_CARE": "Health & Personal Care",
     "RENT_AND_UTILITIES": "Housing & Utilities", "HOME_IMPROVEMENT": "Shopping & Merchandise",
     "BANK_FEES": "Debt & Fees", "LOAN_PAYMENTS": TRANSFER, "TRANSFER_IN": TRANSFER, "TRANSFER_OUT": TRANSFER,
-    "GOVERNMENT_AND_NON_PROFIT": "Charitable Giving & Gifts", "INCOME": "Income",
+    "INCOME": "Income",
 }
-PFC_DETAIL = {"FOOD_AND_DRINK_GROCERIES": "Groceries", "GENERAL_MERCHANDISE_ONLINE_MARKETPLACES": "Shopping & Merchandise"}
+# Plaid files taxes, government offices and donations under one heading, so only the detail can tell them apart
+GOVERNMENT = {"GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT": "Taxes", "GOVERNMENT_AND_NON_PROFIT_DONATIONS": "Charitable Giving & Gifts"}
+PFC_DETAIL = {**GOVERNMENT, "FOOD_AND_DRINK_GROCERIES": "Groceries", "GENERAL_MERCHANDISE_ONLINE_MARKETPLACES": "Shopping & Merchandise"}
 
 # Old names mapped onto the current taxonomy; the identity entries make reruns safe.
 KNOWN = {
@@ -72,6 +74,9 @@ def categorize(merchant, current, bank_category, rules):
     for r in rules:
         if _match(r, merchant):
             return r[3]
+    detail = (bank_category or {}).get("detailed") or ""
+    if current == "Charitable Giving & Gifts" and detail.startswith("GOVERNMENT_") and detail != "GOVERNMENT_AND_NON_PROFIT_DONATIONS":
+        current = GOVERNMENT.get(detail, "Other")  # repairs rows an earlier version filed as giving
     if current in KNOWN and current != "Other":
         return KNOWN[current]
     if bank_category:

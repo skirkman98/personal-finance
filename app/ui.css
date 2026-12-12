@@ -234,7 +234,7 @@ label{cursor:default}
 nav button{white-space:nowrap}
 #hh-bar .hh-in:has(.hh-demo) .hh-brand{display:none}
 #hh-bar .hh-in:has(.hh-demo) a{padding-left:8px;padding-right:8px}
-#settings[open]>summary{margin-bottom:12px}#settings>.card,#settings>details{margin-top:12px}
+#settings[open]>summary,#dups[open]>summary{margin-bottom:12px}#settings>.card,#settings>details{margin-top:12px}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .filters{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .filters label{display:flex;gap:8px;align-items:center;color:var(--mute);font-size:14px}
