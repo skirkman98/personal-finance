@@ -112,8 +112,20 @@ def _income_block(raw):
     for r in raw.get("sources") or []:
         if isinstance(r, dict) and r.get("match") and r.get("label"):
             o = {"match": str(r["match"]), "label": str(r["label"])}
-            adds = [{"label": str(a["label"]), "amount": num(a["amount"]), "min_amount": num(a.get("min_amount") or 0)}
-                    for a in r.get("adds") or [] if isinstance(a, dict) and a.get("label") and a.get("amount") is not None]
+            for k in ("gross", "min_amount", "max_amount"):
+                if r.get(k) is not None:
+                    o[k] = num(r[k])
+            ov = {str(d): num(v) for d, v in (r.get("gross_overrides") or {}).items()} if isinstance(r.get("gross_overrides"), dict) else {}
+            if ov:
+                o["gross_overrides"] = ov
+            adds = []
+            for a in r.get("adds") or []:
+                if isinstance(a, dict) and a.get("label") and a.get("amount") is not None:
+                    q = {"label": str(a["label"]), "amount": num(a["amount"])}
+                    for k in ("from", "to"):
+                        if a.get(k):
+                            q[k] = str(a[k])[:10]
+                    adds.append(q)
             if adds:
                 o["adds"] = adds
             srcs.append(o)

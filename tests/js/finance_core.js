@@ -142,22 +142,23 @@ eq('two identical purchases in one file both kept',dup.added,2);
   eq('utilization',Core.utilization([{kind:'credit',name:'X',balance:300,limit:1000},{kind:'credit',name:'Y',balance:5},{kind:'cash',name:'C',balance:9,limit:5}]),[{name:'X',balance:300,limit:1000,pct:30}]);
 })();
 
-// income by source and stock plan add-ons
+// income by source: gross pay, take-home, withholding and savings paid before the deposit
 (function(){
-  var inc={sources:[{match:'ACME PAY',label:'Acme',adds:[{label:'Stock plan',amount:100,min_amount:1000}]},{match:'NEWCO',label:'Newco'}]};
+  var inc={sources:[{match:'ACME PAY',label:'Acme',gross:3000,min_amount:1000,max_amount:2500,adds:[{label:'Stock plan',amount:100}]},{match:'NEWCO',label:'Newco',gross:4000,min_amount:2000,gross_overrides:{'2026-03-15':3600}}]};
   var tx=[{date:'2026-01-15',account:'a',merchant:'ACME PAY 1',amount:-2000,category:'Income'},{date:'2026-01-20',account:'a',merchant:'Acme pay final',amount:-500,category:'Income'},
           {date:'2026-01-31',account:'a',merchant:'Monthly Interest Paid',amount:-5,category:'Income'},{date:'2026-03-15',account:'a',merchant:'NEWCO LLC',amount:-3000,category:'Income'},
           {date:'2026-03-16',account:'a',merchant:'Brokerage Sale',amount:-900,category:'Transfers & Payments'},{date:'2026-03-02',account:'a',merchant:'Shop',amount:50,category:'Groceries'}];
   var is=Core.incomeBySource(tx,inc);
-  eq('income labels by size',is.labels,['Newco','Acme','Stock plan','Interest']);
+  eq('income labels by gross size',is.labels,['Newco','Acme','Interest']);
   eq('income months fill the gap',is.data.map(function(d){return d.month+(d.gap?'-gap':'');}),['2026-01','2026-02-gap','2026-03']);
-  eq('stock plan add only on regular paychecks',is.data[0].parts['Stock plan'],100);
-  eq('transfers are not income',is.data[2].total,3000);
+  eq('regular paycheck is grossed up, final partial one is not',[is.data[0].parts.Acme,is.data[0].detail.Acme.take,is.data[0].detail.Acme.withheld,is.data[0].detail.Acme.saved],[3500,2500,900,100]);
+  eq('gross override by date',[is.data[2].parts.Newco,is.data[2].detail.Newco.withheld],[3600,600]);
+  eq('transfers are not income',is.data[2].total,3600);
   var cf=Core.monthlyIncomeSpend(tx,inc);
-  eq('cash flow counts the add-on',[cf[0].income,cf[1].income,cf[1].spend],[2605,3000,50]);
+  eq('cash flow is deposits plus savings paid before deposit',[cf[0].income,cf[0].gross,cf[0].deposits,cf[0].saved,cf[1].income,cf[1].spend],[2605,3505,2505,100,3000,50]);
   eq('no config falls back to interest and other',Core.incomeLabel('Monthly Interest Paid',null).label+'|'+Core.incomeLabel('ZELLE FROM X',null).label,'Interest|Other income');
-  var v=Core.validateBundle({format:'finance-bundle',version:1,accounts:[{id:'a',name:'A',kind:'cash',balance:1}],transactions:[],income:{paychecks:[{label:'P',gross:100,net:70,items:[{label:'T',amount:30,kind:'bogus'}]},{label:'bad'}]}});
-  eq('bundle income is cleaned',v.ok&&v.bundle.income.paychecks.length+'|'+v.bundle.income.paychecks[0].items[0].kind,'1|other');
+  var v=Core.validateBundle({format:'finance-bundle',version:1,accounts:[{id:'a',name:'A',kind:'cash',balance:1}],transactions:[],income:{sources:[{match:'X',label:'X',gross:5,gross_overrides:{'2026-01-01':6,'bad':7},adds:[{label:'a',amount:1,from:'2026-02-01'}]}],paychecks:[{label:'P',gross:100,net:70,items:[{label:'T',amount:30,kind:'bogus'}]},{label:'bad'}]}});
+  eq('bundle income is cleaned',v.ok&&v.bundle.income.paychecks.length+'|'+v.bundle.income.paychecks[0].items[0].kind+'|'+Object.keys(v.bundle.income.sources[0].gross_overrides).length,'1|other|1');
 })();
 
 // real bundle (optional, read locally; prints totals only)

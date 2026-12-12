@@ -35,7 +35,9 @@ function cleanIncome(x){
   if(!x||typeof x!=='object')return null;var o={},n=function(v){v=Number(v);return isFinite(v)?r2(v):null;};
   var src=[];(Array.isArray(x.sources)?x.sources:[]).forEach(function(r){
     if(!r||!r.match||!r.label)return;var q={match:String(r.match),label:String(r.label)},ad=[];
-    (Array.isArray(r.adds)?r.adds:[]).forEach(function(a){if(a&&a.label&&n(a.amount)!==null)ad.push({label:String(a.label),amount:n(a.amount),min_amount:n(a.min_amount)||0});});
+    ['gross','min_amount','max_amount'].forEach(function(k){if(r[k]!=null&&n(r[k])!==null)q[k]=n(r[k]);});
+    if(r.gross_overrides&&typeof r.gross_overrides==='object'){var go={};Object.keys(r.gross_overrides).forEach(function(d){if(isISO(d)&&n(r.gross_overrides[d])!==null)go[d]=n(r.gross_overrides[d]);});if(Object.keys(go).length)q.gross_overrides=go;}
+    (Array.isArray(r.adds)?r.adds:[]).forEach(function(a){if(a&&a.label&&n(a.amount)!==null){var w={label:String(a.label),amount:n(a.amount)};if(isISO(a.from))w.from=a.from;if(isISO(a.to))w.to=a.to;ad.push(w);}});
     if(ad.length)q.adds=ad;src.push(q);});
   if(src.length)o.sources=src;
   var pay=[];(Array.isArray(x.paychecks)?x.paychecks:[]).forEach(function(p){
@@ -382,29 +384,36 @@ function incomeLabel(merchant,income){
   for(var i=0;i<src.length;i++)if(m.indexOf(src[i].match.toUpperCase())>=0)return src[i];
   return {label:/INTEREST/.test(m)?'Interest':'Other income'};
 }
-function incomeParts(t,income){   /* what one deposit adds to income: the deposit itself, plus amounts that never reached checking (e.g. a stock plan) */
-  var s=incomeLabel(t.merchant,income),amt=-t.amount,out=[[s.label,amt]];
-  (s.adds||[]).forEach(function(a){if(amt>=(a.min_amount||0))out.push([a.label,a.amount]);});
+function incomeParts(t,income){
+  /* One deposit, seen three ways: what reached the account, what was paid straight into savings (stock plan, 401(k)), and the gross pay behind it. */
+  var s=incomeLabel(t.merchant,income),dep=-t.amount,out={label:s.label,deposit:dep,saved:0,adds:[],gross:dep,withheld:0};
+  var regular=s.gross!=null&&dep>=(s.min_amount||0)&&dep<=(s.max_amount||Infinity);
+  if(!regular)return out;
+  (s.adds||[]).forEach(function(a){if((!a.from||t.date>=a.from)&&(!a.to||t.date<=a.to)){out.adds.push([a.label,a.amount]);out.saved=r2(out.saved+a.amount);}});
+  var g=(s.gross_overrides&&s.gross_overrides[t.date]!=null)?s.gross_overrides[t.date]:s.gross;
+  out.gross=Math.max(g,dep+out.saved);out.withheld=r2(out.gross-dep-out.saved);
   return out;
 }
-function monthlyIncomeSpend(txns,income){
+function monthlyIncomeSpend(txns,income){   /* income here is cash-basis: deposits plus what went straight into savings, so it lines up with spending */
   var m={};
   txns.forEach(function(t){
-    var k=monthKey(t.date),c=m[k]||(m[k]={month:k,income:0,spend:0});
-    if(t.category==='Income'&&t.amount<0)incomeParts(t,income).forEach(function(p){c.income+=p[1];});else if(isSpend(t))c.spend+=t.amount;
+    var k=monthKey(t.date),c=m[k]||(m[k]={month:k,income:0,spend:0,gross:0,deposits:0,saved:0});
+    if(t.category==='Income'&&t.amount<0){var p=incomeParts(t,income);c.income+=p.deposit+p.saved;c.gross+=p.gross;c.deposits+=p.deposit;c.saved+=p.saved;}
+    else if(isSpend(t))c.spend+=t.amount;
   });
-  return Object.keys(m).sort().map(function(k){var c=m[k];c.income=r2(c.income);c.spend=r2(c.spend);c.net=r2(c.income-c.spend);c.rate=c.income>0?r2(c.net/c.income*100):null;return c;});
+  return Object.keys(m).sort().map(function(k){var c=m[k];['income','spend','gross','deposits','saved'].forEach(function(f){c[f]=r2(c[f]);});c.net=r2(c.income-c.spend);c.rate=c.income>0?r2(c.net/c.income*100):null;return c;});
 }
-function incomeBySource(txns,income){   /* monthly stacked income; months between the first and last deposit with none are flagged gap */
+function incomeBySource(txns,income){   /* monthly stacked gross pay by employer; months between the first and last deposit with none are flagged gap */
   var m={},tot={};
   txns.forEach(function(t){
     if(t.category!=='Income'||t.amount>=0)return;
-    var k=monthKey(t.date),c=m[k]||(m[k]={month:k,parts:{},total:0});
-    incomeParts(t,income).forEach(function(p){c.parts[p[0]]=r2((c.parts[p[0]]||0)+p[1]);c.total=r2(c.total+p[1]);tot[p[0]]=(tot[p[0]]||0)+p[1];});
+    var p=incomeParts(t,income),k=monthKey(t.date),c=m[k]||(m[k]={month:k,parts:{},detail:{},total:0});
+    c.parts[p.label]=r2((c.parts[p.label]||0)+p.gross);c.total=r2(c.total+p.gross);tot[p.label]=(tot[p.label]||0)+p.gross;
+    var d=c.detail[p.label]||(c.detail[p.label]={take:0,withheld:0,saved:0});d.take=r2(d.take+p.deposit);d.withheld=r2(d.withheld+p.withheld);d.saved=r2(d.saved+p.saved);
   });
   var keys=Object.keys(m).sort();if(!keys.length)return {labels:[],data:[]};
   var data=[],k=keys[0];
-  while(k<=keys[keys.length-1]){data.push(m[k]||{month:k,parts:{},total:0,gap:true});k=addMonths(k,1);}
+  while(k<=keys[keys.length-1]){data.push(m[k]||{month:k,parts:{},detail:{},total:0,gap:true});k=addMonths(k,1);}
   var labels=Object.keys(tot).sort(function(a,b){return tot[b]-tot[a];});
   return {labels:labels,data:data};
 }
@@ -765,12 +774,13 @@ function srcColor(i){return i<4?SRC_COLORS[i]:'var(--mute)';}
 function incomePanels(tx,b){
   var inc=b.income,cf=Core.monthlyIncomeSpend(tx,inc).filter(function(c){return c.income>0;});
   if(!cf.length)return '';
-  var tin=cf.reduce(function(a,c){return a+c.income;},0),tsp=cf.reduce(function(a,c){return a+c.spend;},0),net=tin-tsp;
-  var h='<section class="panel"><h2>Income</h2><div class="grid3"><div class="stat"><h3>Income</h3><div class="v">'+money(tin)+'</div></div><div class="stat"><h3>Spent</h3><div class="v">'+money(tsp)+'</div></div><div class="stat"><h3>'+(net<0?'Shortfall':'Left over')+'</h3><div class="v">'+money(Math.abs(net))+(tin>0?' <span class="muted sm">'+Math.round(net/tin*100)+'%</span>':'')+'</div></div></div>'
-   +'<p class="muted sm">Months with deposits on file. Pay is what reached your account, plus amounts paid straight into a stock plan. Stock plan sales are transfers, not income, since that money was already counted when it came out of your pay.</p></section>';
+  var sum=function(f){return cf.reduce(function(a,c){return a+c[f];},0);},tg=sum('gross'),td=sum('deposits'),ts=sum('saved'),tsp=sum('spend'),kept=td+ts-tsp;
+  var h='<section class="panel"><h2>Income</h2><div class="grid3"><div class="stat"><h3>Gross pay</h3><div class="v">'+money(tg)+'</div></div><div class="stat"><h3>Take-home</h3><div class="v">'+money(td)+'</div></div><div class="stat"><h3>Spent</h3><div class="v">'+money(tsp)+'</div></div></div>'
+   +'<p style="margin:10px 0 0">Of '+money(tg)+' gross, '+money(tg-td-ts)+' went to taxes and other withholding, '+money(ts)+' went straight into savings (401(k), stock plan), and '+money(td)+' reached your account. '+(kept<0?'You spent '+money(-kept)+' more than you kept.':'You kept '+money(kept)+' after spending, counting the savings.')+'</p>'
+   +'<p class="muted sm">Months with deposits on file. Stock plan sales are transfers, not income, since that money was already counted when it came out of your pay.</p></section>';
   var is=Core.incomeBySource(tx,inc);
   if(is.data.length){
-    h+='<section class="panel"><h2>Income by source</h2><div class="chart" id="chart-income">'+incomeChart(is)+'</div><div class="legend">'+is.labels.map(function(l,i){return '<span><i class="sw" style="background:'+srcColor(i)+'"></i>'+esc(l)+'</span>';}).join('')+'</div>'
+    h+='<section class="panel"><h2>Gross income by source</h2><div class="chart" id="chart-income">'+incomeChart(is)+'</div><div class="legend">'+is.labels.map(function(l,i){return '<span><i class="sw" style="background:'+srcColor(i)+'"></i>'+esc(l)+'</span>';}).join('')+'</div>'
      +(is.data.some(function(d){return d.gap;})?'<p class="muted sm">A month with no bar has no deposits on file. Import that bank export on Home to fill it in.</p>':'')
      +'<details><summary>Table view</summary><div class="tablewrap"><table><thead><tr><th>Month</th>'+is.labels.map(function(l){return '<th class="n">'+esc(l)+'</th>';}).join('')+'<th class="n">Total</th></tr></thead><tbody>'
      +is.data.map(function(d){return '<tr><td>'+monthLabel(d.month,true)+'</td>'+is.labels.map(function(l){return '<td class="n">'+(d.parts[l]?money(d.parts[l]):'')+'</td>';}).join('')+'<td class="n">'+(d.gap?'no deposits':money(d.total))+'</td></tr>';}).join('')+'</tbody></table></div></details></section>';
@@ -799,7 +809,7 @@ function incomeChart(is){
   for(var i=0;i<=4;i++){var y=m.t+ph-ph*i/4;s+='<line class="'+(i===0?'axis':'grid')+'" x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+y+'" y2="'+y+'"/><text x="'+(m.l-6)+'" y="'+(y+4)+'" text-anchor="end">'+tick(max*i/4)+'</text>';}
   data.forEach(function(d,i){
     var cx=m.l+slot*i+slot/2,base=m.t+ph;
-    var tip=monthLabel(d.month,true)+(d.gap?' · no deposits on file':' · '+money(d.total)+labels.filter(function(l){return d.parts[l];}).map(function(l){return ' · '+l+' '+money(d.parts[l]);}).join(''));
+    var tip=monthLabel(d.month,true)+(d.gap?' · no deposits on file':' · gross '+money(d.total)+labels.filter(function(l){return d.parts[l];}).map(function(l){var x=d.detail[l];return ' · '+l+' '+money(d.parts[l])+' (take-home '+money(x.take)+(x.withheld?', withheld '+money(x.withheld):'')+(x.saved?', saved '+money(x.saved):'')+')';}).join(''));
     labels.forEach(function(l,li){if(!d.parts[l])return;var h=ph*d.parts[l]/max;base-=h;s+='<rect x="'+(cx-bw/2)+'" y="'+base+'" width="'+bw+'" height="'+Math.max(h,0.5)+'" fill="'+srcColor(li)+'" stroke="var(--bg)" stroke-width="1" pointer-events="none"/>';});
     s+='<rect class="hit" tabindex="0" x="'+(cx-slot/2)+'" y="'+m.t+'" width="'+slot+'" height="'+ph+'" data-tip="'+esc(tip)+'" aria-label="'+esc(tip)+'"/>';
     if(d.gap)s+='<text x="'+cx+'" y="'+(m.t+ph-6)+'" text-anchor="middle" pointer-events="none">–</text>';
