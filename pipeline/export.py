@@ -48,6 +48,9 @@ def build():
         aid = m.get("id") or acc.slug(m["name"] + "-" + m["institution"])
         accounts.append({"id": aid, "name": m["name"], "institution": m["institution"],
                          "kind": m.get("kind", "investment"), "balance": round(float(m["balance"]), 2), "manual": True})
+        lim = m.get("limit") or (terms.get(m.get("src")) or {}).get("limit")
+        if m.get("kind") == "credit" and lim:
+            accounts[-1]["limit"] = round(float(lim), 2)
         if m.get("src"):
             id_by_src[m["src"]] = aid
 
