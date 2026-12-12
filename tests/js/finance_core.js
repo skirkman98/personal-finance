@@ -115,6 +115,33 @@ eq('re-import different bank layout adds nothing',[m2.added,m2.duplicates],[0,40
 var dup=Core.mergeTransactions([],[{date:'2026-01-01',account:'a',merchant:'Coffee',amount:4,category:'x'},{date:'2026-01-01',account:'a',merchant:'Coffee',amount:4,category:'x'}]);
 eq('two identical purchases in one file both kept',dup.added,2);
 
+
+// chart data
+(function(){
+  var b={history_partial:[{date:'2026-01-01',retirement:100,known:['retirement']},{date:'2026-01-02',retirement:110,known:['retirement']}],
+         history:[{date:'2026-01-03',cash:50,investment:20,retirement:120,illiquid:0,credit:30,loan:0},{date:'2026-02-03',cash:70,investment:20,retirement:130,illiquid:0,credit:10,loan:0}]};
+  var mh=Core.mergedHistory(b);
+  eq('merged history order and flags',mh.map(function(r){return r.date+(r.partial?'p':'');}),['2026-01-01p','2026-01-02p','2026-01-03','2026-02-03']);
+  eq('range 1 month keeps the last points',Core.rangeRows(mh,1).map(function(r){return r.date;}),['2026-01-03','2026-02-03']);
+  eq('range all keeps everything',Core.rangeRows(mh,0).length,4);
+  eq('sampleRows keeps the last row',Core.sampleRows(mh,3)[Core.sampleRows(mh,3).length-1].date,'2026-02-03');
+  var wf=Core.waterfall(b.history);
+  eq('waterfall start and end',[wf.start,wf.end],[160,210]);
+  eq('waterfall steps (debt down is positive)',wf.steps.map(function(x){return x.kind+':'+x.delta;}),['cash:20','retirement:10','credit:20']);
+  eq('waterfall steps add up',wf.start+wf.steps.reduce(function(a,x){return a+x.delta;},0),wf.end);
+  var tx=[{date:'2026-01-05',account:'a',merchant:'A',amount:100,category:'Groceries'},{date:'2026-01-09',account:'a',merchant:'B',amount:40,category:'Travel'},
+          {date:'2026-02-02',account:'a',merchant:'C',amount:60,category:'Groceries'},{date:'2026-02-03',account:'a',merchant:'D',amount:10,category:'Dining'},
+          {date:'2026-02-04',account:'a',merchant:'E',amount:500,category:'Transfers & Payments'},{date:'2026-02-05',account:'a',merchant:'Pay',amount:-3000,category:'Income'}];
+  var mc=Core.monthlyByCategory(tx,2);
+  eq('stack categories: top 2 then all other',mc.cats,['Groceries','Travel','All other']);
+  eq('stack Feb parts',mc.data[1].parts,{Groceries:60,'All other':10});
+  eq('stack totals exclude transfers',mc.data.map(function(d){return d.total;}),[140,70]);
+  var cf=Core.monthlyIncomeSpend(tx);
+  eq('cash flow Feb',[cf[1].income,cf[1].spend,cf[1].net,cf[1].rate],[3000,70,2930,97.67]);
+  eq('cash flow Jan has no rate',cf[0].rate,null);
+  eq('utilization',Core.utilization([{kind:'credit',name:'X',balance:300,limit:1000},{kind:'credit',name:'Y',balance:5},{kind:'cash',name:'C',balance:9,limit:5}]),[{name:'X',balance:300,limit:1000,pct:30}]);
+})();
+
 // real bundle (optional, read locally; prints totals only)
 if(real){
   var rv=Core.validateBundle(JSON.parse(read(real)));
