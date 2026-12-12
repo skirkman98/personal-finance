@@ -70,6 +70,18 @@ HARNESS = r"""<!doctype html><meta charset=utf-8><body><iframe id=f src="/" styl
   out.multiAfter={msg:S().msg,err:S().err,merchants:S().bundle.transactions.map(function(t){return t.merchant;}).sort(),
     cardA:(S().bundle.accounts.filter(function(a){return a.name==='Card A';})[0]||{}).kind};
 
+  // 5b. a statement PDF is read (fake Claude), reviewed in the panel, and imported
+  var dt4=new w.DataTransfer();dt4.items.add(new w.File(['%PDF-1.4 fake'],'jan-statement.pdf',{type:'application/pdf'}));
+  var fs=d.getElementById('file-stmt');fs.files=dt4.files;fs.dispatchEvent(new w.Event('change',{bubbles:true}));
+  await until(function(){return S().ext||S().err;});
+  var ep=d.querySelector('#view .panel');
+  out.ext={err:S().err,rows:d.querySelectorAll('[data-ext=desc]').length,matches:/Balances match/.test(ep?ep.textContent:''),choice:S().ext&&S().ext.statements[0].choice.to};
+  var ai=d.querySelector('[data-ext=amount][data-j="1"]');ai.value='20.00';ai.dispatchEvent(new w.Event('change',{bubbles:true}));   // fix a row before importing
+  d.querySelector('[data-act=ext-import]').click();
+  await until(function(){return /^Imported/.test(S().msg)||S().err;});
+  var st=S().bundle.transactions.filter(function(t){return /^STMT /.test(t.merchant);});
+  out.extAfter={msg:S().msg,err:S().err,rows:st.map(function(t){return t.merchant+'='+t.amount;}).sort(),acct:(S().bundle.accounts.filter(function(a){return a.name==='Statement Card';})[0]||{}).kind,panelGone:!S().ext};
+
   // 6. every tab, measured: same bar, same sizes, and no data-entry buttons anywhere but Home
   async function visit(path,ready){f.src=path;await new Promise(function(r){f.onload=r;});w=f.contentWindow;d=f.contentDocument;await until(function(){try{return d.querySelector('#hh-bar nav a')&&ready(d);}catch(e){return false;}});await sleep(300);}
   function metrics(){
@@ -120,6 +132,24 @@ HARNESS = r"""<!doctype html><meta charset=utf-8><body><iframe id=f src="/" styl
   d.querySelector('#hh-bar .hh-demo button').click();
   await back;w=f.contentWindow;d=f.contentDocument;await until(function(){try{return d.querySelector('#hh-bar nav a')&&d.querySelector('#view .card');}catch(e){return false;}});await sleep(300);
   out.demo.after={badge:!!d.querySelector('#hh-bar .hh-demo')};
+  // 10. the Plaid setup wizard: three steps, Back works, and pasting nothing is explained
+  f.src='/setup';await new Promise(function(r){f.onload=r;});w=f.contentWindow;d=f.contentDocument;await until(function(){return d.getElementById('s1');});await sleep(300);
+  var vis=function(){return [1,2,3].filter(function(i){return !d.getElementById('s'+i).hidden;});};
+  out.wizard={start:vis(),count:d.getElementById('count').textContent};
+  d.querySelector('#s1 [data-go="2"]').click();out.wizard.second=vis();
+  d.querySelector('#s2 [data-go="3"]').click();out.wizard.third=vis();
+  d.getElementById('go').click();await sleep(200);out.wizard.empty=d.getElementById('msg').textContent;
+  d.querySelector('#s3 [data-go="2"]').click();out.wizard.back=vis();
+  out.wizard.signup=d.querySelector('#s1 a.btn').getAttribute('href');
+  // 11. merchants in "Other" can be given a category, which sticks as a rule
+  await visit('/spending',function(dd){return dd.querySelector('#unc [data-act=unc-apply]');});
+  var row=[].filter.call(d.querySelectorAll('#unc .unc'),function(x){return /OLDER THING/.test(x.textContent);})[0];
+  out.unc={found:!!row,before:d.querySelectorAll('#unc .unc').length};
+  var sel=row.querySelector('select');sel.value='Groceries';sel.dispatchEvent(new w.Event('change',{bubbles:true}));
+  row.querySelector('[data-act=unc-apply]').click();
+  await until(function(){return /now in Groceries/.test(S().msg)||S().err;});await sleep(200);
+  out.unc.after={err:S().err,cat:S().bundle.transactions.filter(function(t){return t.merchant==='OLDER THING';}).map(function(t){return t.category;}),
+    gone:![].some.call(d.querySelectorAll('#unc .unc'),function(x){return /OLDER THING/.test(x.textContent);})};
  }catch(e){out.exception=String(e);}
  document.getElementById('out').textContent=JSON.stringify(out);document.title='done';
 })();
@@ -132,9 +162,15 @@ def main():
         return 0
     os.environ["HOUSEHOLD_DATA"] = tempfile.mkdtemp()
     import test_service as ts
-    from pipeline import plaid_api, service
+    import test_extract as te   # imported before seeding: it points HOUSEHOLD_DATA at a scratch folder when loaded
+    from pipeline import extract, plaid_api, service
     ts.seed()
     os.environ.update(PLAID_CLIENT_ID="cid", PLAID_SECRET="sec", PLAID_ENV="sandbox")
+    os.environ["ANTHROPIC_API_KEY"] = "sk-ant-e2e"
+    extract.urlopen = te.FakeClaude({"statements": [{"institution": "Statement Bank", "account_name": "Statement Card", "last4": "9876", "kind": "credit",
+        "period_start": "2026-01-01", "period_end": "2026-01-31", "opening_balance": 0, "closing_balance": 25.0,
+        "transactions": [{"date": "2026-01-05", "description": "STMT BOOKSHOP", "amount": 25.0}, {"date": "2026-01-09", "description": "STMT CAFE", "amount": 15.0},
+                         {"date": "2026-01-20", "description": "STMT PAYMENT", "amount": -15.0}]}]})
     fake = ts.FakePlaid()
     plaid_api.urlopen, plaid_api.wait_for_network, plaid_api.sleep = fake, (lambda *a, **k: True), (lambda s: None)
     app = tempfile.mkdtemp()
@@ -187,6 +223,12 @@ def main():
     up = os.path.join(os.environ["HOUSEHOLD_DATA"], "imports", "uploads")
     check("the original files were saved locally", len(os.listdir(up)) >= 2 if os.path.isdir(up) else 0, True)
 
+    X = out["ext"]
+    check("a dropped statement opens a review panel with its rows and a passing balance check", (X["err"], X["rows"], X["matches"], X["choice"]), ("", 3, True, "new"))
+    check("the reviewed (edited) rows were imported to a new card account, deposits left out",
+          (out["extAfter"]["err"], out["extAfter"]["rows"], out["extAfter"]["acct"], out["extAfter"]["panelGone"]),
+          ("", ["STMT BOOKSHOP=25", "STMT CAFE=20"], "credit", True))
+
     P = out["pages"]
     check("the same four tabs on every screen, current one marked",
           [P[k]["nav"] for k in ("home", "networth", "spending", "retirement")],
@@ -211,6 +253,14 @@ def main():
           (5, 5, ["Alex: Social Security", "Pat: Social Security", "Alex: pension", "Pat: pension"]))
     check("the Household tab shows the same colors beside each person's Social Security and pension", G["chipsOnHousehold"], 4)
     check("saved Retirement versions are written to the data folder", "E2E plan" in out["folderSave"], True)
+    Z = out["wizard"]
+    check("Plaid setup is three steps with a working Back and a plain empty-field message",
+          (Z["start"], Z["count"], Z["second"], Z["third"], Z["empty"], Z["back"]),
+          ([1], "Step 1 of 3", [2], [3], "Paste both the client ID and the secret.", [2]))
+    check("step 1 sends you to Plaid's own sign-up", Z["signup"], "https://dashboard.plaid.com/signup")
+    U = out["unc"]
+    check("a merchant in Other can be given a category, which updates its rows and leaves the list",
+          (U["found"], U["after"]["err"], U["after"]["cat"], U["after"]["gone"]), (True, "", ["Groceries"], True))
     D = out["demo"]
     check("demo mode: badge on every screen, made-up numbers, no import buttons", (D["badge"], D["importBtn"], D["nw"] != ""), (True, False, True))
     check("exiting demo removes the badge", D["after"]["badge"], False)

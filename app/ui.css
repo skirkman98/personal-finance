@@ -313,11 +313,26 @@ tr.group td{font-weight:700;background:var(--wash);border-bottom:0}
 .hbar{display:grid;grid-template-columns:minmax(90px,170px) 1fr;gap:10px;align-items:center;padding:3px 0;font-size:14px}
 .hbar .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hbar .tr{display:flex;align-items:center;gap:8px;min-width:0}
-.hbar .b{height:14px;background:var(--s1);border-radius:0 4px 4px 0;flex:none}
+.hbar .b{height:14px;background:var(--s1);border-radius:0 4px 4px 0;flex:0 1 auto;min-width:2px}
 .hbar .val{font-variant-numeric:tabular-nums;white-space:nowrap}
 .toast{position:fixed;top:56px;left:50%;transform:translateX(-50%);background:var(--acc);color:var(--onacc);padding:8px 16px;border-radius:20px;font-size:14px;font-weight:700;transition:opacity .5s;z-index:70}
 svg{max-width:100%}
 @media (max-width:640px){.w{padding:12px 12px 40px}.hero .v{font-size:40px}#hh-bar a{padding:12px 10px 9px;font-size:15px}}
+.unc{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid var(--grid)}
+.unc .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.unc input[type=text]{flex:1 1 220px;min-width:0}
+/* Phone: the four tabs move to a bar at the bottom (thumb reach, always visible); the top bar keeps the name and the theme control. */
+#hh-tabs{display:none}
+@media (max-width:640px){
+  #hh-bar{padding-top:env(safe-area-inset-top)}
+  #hh-bar .hh-in{padding:0 12px;min-height:48px}
+  #hh-bar .hh-in a,#hh-bar .hh-brand{display:none}
+  #hh-tabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--bg);border-top:2px solid var(--grid);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  #hh-tabs a{flex:1;display:flex;align-items:center;justify-content:center;min-height:52px;text-align:center;font-size:13px;font-weight:600;color:var(--mute);text-decoration:none;border-top:3px solid transparent;margin-top:-2px;padding:0 2px}
+  #hh-tabs a[aria-current="page"]{color:var(--fg);border-top-color:var(--acc)}
+  .w{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  button,.btn,select,input[type=text],input[type=password]{min-height:44px}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 
 /* Retirement Planning components (kept here so there is one stylesheet) */
@@ -361,7 +376,7 @@ svg{max-width:100%}
 .headline{font-size:22px}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{padding:0;font-size:13px}
-#hh-bar,.vbar,nav,.msg,.ctl,.toast,.no-print{display:none!important}
+#hh-bar,#hh-tabs,.vbar,nav,.msg,.ctl,.toast,.no-print{display:none!important}
 .w{max-width:none;padding:0;zoom:.84}
 .tab:not(#tab-results){display:none!important}
 .p1{break-after:page}.page{break-inside:avoid}.p2 h2:first-child{margin-top:0}

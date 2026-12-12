@@ -21,7 +21,7 @@
   };
   H.bundle=function(){return H.api('GET','/api/bundle');};
 
-  var ITEMS=[['/','Home'],['/networth','Net Worth'],['/spending','Income & Spending'],['/retirement','Retirement']];
+  var ITEMS=[['/','Home','Home'],['/networth','Net Worth','Net Worth'],['/spending','Income & Spending','Spending'],['/retirement','Retirement','Retirement']];
   function path(){var p=location.pathname.replace(/\/+$/,'')||'/';return p==='/finance'?'/networth':p;}
   function drawToggle(){
     var box=document.getElementById('hh-theme');if(!box)return;
@@ -48,6 +48,10 @@
     }
     var t=document.createElement('div');t.id='hh-theme';t.className='hh-theme';t.setAttribute('role','group');t.setAttribute('aria-label','Appearance');inn.appendChild(t);
     bar.appendChild(inn);document.body.insertBefore(bar,document.body.firstChild);drawToggle();
+    /* phone layout: the same four tabs as a bar along the bottom (CSS shows it only on narrow screens) */
+    var tabs=document.createElement('nav');tabs.id='hh-tabs';tabs.setAttribute('aria-label','Tabs');
+    ITEMS.forEach(function(it){var a=document.createElement('a');a.href=it[0];a.textContent=it[2];if(it[0]===path())a.setAttribute('aria-current','page');tabs.appendChild(a);});
+    document.body.appendChild(tabs);
   }
   H.ready.then(function(s){if(s)mount(s);});   /* only inside the Personal Finance app: no bar on a plain web copy */
 })();

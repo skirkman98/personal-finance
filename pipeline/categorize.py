@@ -94,3 +94,65 @@ def apply(rows, rules=None):
             changed += 1
         t["category"] = new
     return changed
+
+
+# ---- rules added from the app ----
+class RuleError(ValueError):
+    pass
+
+
+def known_categories(rows=()):
+    cats = set(KNOWN.values()) | {t.get("category") for t in rows if t.get("category")}
+    cats.discard("Other")
+    cats.discard(None)
+    return cats
+
+
+def _rule_rows(path):
+    with open(path, newline="") as f:
+        return list(csv.reader(f))
+
+
+def add_rule(pattern, category, match="contains", rows=None, dry_run=False):
+    """Teach the app a merchant. Adds one rule at the end of rules.csv (lowest priority, so every existing rule still wins
+    and nothing already categorized moves), then recategorizes `rows` in place. Returns what the rule matches.
+    dry_run only reports: nothing is written. If the household has no rules.csv yet, the built-in rules are copied first so
+    they keep working."""
+    pattern, category = str(pattern or "").strip(), str(category or "").strip()
+    if match not in ("contains", "exact"):
+        raise RuleError("match must be contains or exact")
+    if match == "contains" and len(pattern) < 3:
+        raise RuleError("a pattern needs at least 3 characters, or it would match too much")
+    if not pattern or "\n" in pattern or "\r" in pattern:
+        raise RuleError("enter the merchant text to match")
+    rows = rows if rows is not None else []
+    if category not in known_categories(rows):
+        raise RuleError("pick one of the existing categories")
+    rule = (0, match, pattern, category)
+    hit = [t for t in rows if not t.get("superseded_by") and _match(rule, t.get("merchant", ""))]
+    pinned = [t for t in hit if t.get("pin")]
+    moves = {}
+    for t in hit:
+        if t.get("category") not in ("Other", category):
+            moves[t["category"]] = moves.get(t["category"], 0) + 1   # rows a broad pattern would pull out of another category
+    out = {"matches": len(hit), "pinned": len(pinned), "from_other": sum(1 for t in hit if t.get("category") == "Other"), "also_moves": moves}
+    if dry_run:
+        return out
+    p = store.path("rules.csv")
+    if not os.path.exists(p):
+        with open(os.path.join(HERE, "default_rules.csv"), newline="") as src:
+            store.write_text(p, src.read())
+    existing = _rule_rows(p)
+    prios = [int(r[0]) for r in existing[1:] if r and r[0].strip().isdigit()]
+    for r in existing[1:]:
+        if len(r) >= 4 and r[1].strip() == match and r[2] == pattern and r[3].strip() == category:
+            out["already_had"] = True
+            break
+    else:
+        existing.append([str((max(prios) if prios else 0) + 1), match, pattern, category, "Added in the app"])
+        import io
+        buf = io.StringIO()
+        csv.writer(buf, lineterminator="\n").writerows(existing)
+        store.write_text(p, buf.getvalue())
+    out["changed"] = apply(rows)
+    return out

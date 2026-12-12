@@ -3,6 +3,7 @@
 <link rel="apple-touch-icon" href="/icon-180.png">
 <meta name="apple-mobile-web-app-title" content="Personal Finance">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0b0b0b">
 <script src="/shell.js"></script>
 <link rel="stylesheet" href="/ui.css">
@@ -13,6 +14,7 @@
 </div>
 <div id="tip" role="status"></div>
 <input type="file" id="file-bundle" class="hidden-input" accept=".json,application/json" tabindex="-1" aria-label="Open a finance bundle file">
+<input type="file" id="file-stmt" class="hidden-input" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,application/pdf,image/*" tabindex="-1" aria-label="Choose a statement PDF or screenshot">
 <input type="file" id="file-csv" class="hidden-input" accept=".csv,text/csv" tabindex="-1" aria-label="Choose a bank CSV file">
 
 <script id="core">
@@ -466,7 +468,7 @@ function fmtDate(s){return s?monthLabel(s.slice(0,7))+' '+(+s.slice(8,10))+', '+
 var TABS=[['home','Home'],['networth','Net Worth'],['spending','Income & Spending']];
 var TITLES={home:'Home',networth:'Net Worth',spending:'Income & Spending'};
 var PATHS={'/':'home','/networth':'networth','/finance':'networth','/spending':'spending'};
-var state={service:null,status:null,items:[],busy:false,bundle:null,tab:PATHS[location.pathname.replace(/\/+$/,'')||'/']||'home',period:'6',account:'all',q:'',limit:50,nwRange:'all',hideCats:{},selMonth:'',cat:'',csv:null,msg:'',err:'',confirmForget:false};
+var state={service:null,status:null,items:[],busy:false,bundle:null,tab:PATHS[location.pathname.replace(/\/+$/,'')||'/']||'home',period:'6',account:'all',q:'',limit:50,nwRange:'all',hideCats:{},selMonth:'',cat:'',csv:null,ext:null,extKey:null,unc:{limit:15,picks:{},warn:{},groups:[]},msg:'',err:'',confirmForget:false};
 
 /* ---------- storage (per-device convenience; the app works without it) ---------- */
 function persist(){
@@ -498,7 +500,7 @@ function api(method,path,body){
   return fetch(path,o).then(function(r){return r.json().then(function(j){if(!r.ok){var e=new Error(j.error||'Request failed');e.code=j.code;throw e;}return j;});});
 }
 function connectService(){
-  if(!/^(127\.0\.0\.1|localhost)$/.test(location.hostname))return Promise.resolve(false);
+  if(!/^(127\.0\.0\.1|localhost|[a-z0-9.-]+\.ts\.net)$/.test(location.hostname))return Promise.resolve(false);   /* .ts.net: a phone through Tailscale */
   return fetch('/api/session').then(function(r){return r.ok?r.json():null;}).then(function(s){
     if(!s||!s.token)return false;state.service={token:s.token,configured:!!s.configured,demo:!!s.demo};return true;}).catch(function(){return false;});
 }
@@ -568,6 +570,7 @@ function render(){
   else{
     if(state.bundle.sample&&!(state.service&&state.service.demo))html+='<p class="banner warn">This is made-up sample data. Go to Home to bring in your own.</p>';
     html+=(t==='networth'?viewNetWorth:viewSpending)();
+    if(t==='spending')html+=uncategorizedPanel();
   }
   v.innerHTML=html;
   if(t==='spending'&&state.bundle)drawTxnTable();
@@ -601,16 +604,20 @@ function viewHome(){
   }
   var btns='';
   if(svc)btns+=configured?'<button class="pri" data-act="refresh"'+(state.busy?' disabled':'')+'>'+(state.busy?'Refreshing...':'Refresh from Plaid')+'</button><button data-act="goto-link">Connect a bank</button>':'<button data-act="goto-setup">Set up Plaid (optional)</button>';
+  if(svc&&!demo)btns+='<button data-act="pick-stmt">Read a statement (PDF or screenshot)</button>';
   btns+='<button'+(configured?'':' class="pri"')+' data-act="pick-csv">Import bank files</button><button data-act="open-bundle">Open a bundle file</button>';
   if(b)btns+='<button data-act="save-bundle">Save a backup</button>';
   if(svc)btns+='<button data-act="demo-on">Explore with demo data</button>';else if(!b)btns+='<button data-act="sample">Try sample data</button>';
   h+='<section class="card"><h2>Bring in your data</h2><div class="row">'+btns+'</div>'
-   +'<div class="drop" id="drop"><span>Or drop a bank file (.csv) or a bundle (.json) here</span></div>'
+   +'<div class="drop" id="drop"><span>Or drop a bank file (.csv), a statement (PDF or screenshot) or a bundle (.json) here</span></div>'
    +'<p class="note" style="margin:0">A bank file is the transactions download from your bank, usually under Statements or Activity. One file can hold one account or many. Importing the same history again is harmless, and your original files are kept on this computer.'+(svc?'':' Everything stays in this app on this device.')+'</p>';
   if(state.csv)h+=csvPanel();
+  if(state.ext)h+=extractPanel();
   h+='</section>';
+  if(svc&&!demo)h+=extractKeyCard();
   if(b)h+=accountsPanel();
   if(svc)h+=dockPanel();
+  if(svc&&!demo&&/^(127\.0\.0\.1|localhost)$/.test(location.hostname))h+=phonePanel();
   return h+privacyPanel();
 }
 function accountsPanel(){
@@ -620,6 +627,14 @@ function accountsPanel(){
    +'</tbody></table></div>'
    +'<h3 style="margin-top:8px">Add an account</h3><div class="formgrid"><label>Name<input type="text" id="na-name"></label><label>Institution<input type="text" id="na-inst"></label><label>Type<select id="na-kind">'+Core.KINDS.map(function(k){return '<option value="'+k+'">'+esc(Core.KIND_LABEL[k])+'</option>';}).join('')+'</select></label><label>Balance<input type="number" step="0.01" min="0" id="na-bal"></label></div><div><button data-act="add-account">Add account</button></div></section>';
 }
+function phonePanel(){
+  return '<details class="card" id="phone"><summary>Use Personal Finance on your phone</summary>'
+   +'<p class="muted" style="margin:12px 0 8px">Your data stays on this Mac. Tailscale (free) makes a private link that only your own devices can open, so the phone shows the same screens whenever this Mac is on and awake.</p>'
+   +'<ol class="steps muted" style="margin:0 0 12px"><li>Install <b>Tailscale</b> on this Mac and on your phone, and sign in to the same account.</li><li>In the Tailscale admin page, turn on <b>MagicDNS</b> and <b>HTTPS certificates</b>.</li>'
+   +'<li>In Terminal run <code>tailscale serve --bg 8765</code>. Use <b>serve</b>, never funnel: funnel puts it on the open internet.</li>'
+   +'<li>Run <code>python3 -m pipeline phone YOUR-MAC.YOUR-TAILNET.ts.net</code> with the name Tailscale printed, then restart the app.</li>'
+   +'<li>On the phone, open that address, then <b>Share, Add to Home Screen</b>.</li></ol></details>';
+}
 function dockPanel(){
   return '<details class="card" id="dock"><summary>Put Personal Finance in your Dock (Safari)</summary>'
    +'<p class="muted" style="margin:12px 0 8px">Safari can keep Personal Finance as its own app with its own icon, so one click always brings up the same window.</p>'
@@ -627,7 +642,7 @@ function dockPanel(){
    +'<div class="row"><button id="b-safari" data-act="open-safari">Open in Safari</button><span class="muted sm" id="safari-msg"></span></div></details>';
 }
 function privacyPanel(){
-  if(state.service)return '<section class="card"><h2>Privacy</h2><p class="muted" style="margin:0">Your data lives in a private folder on this Mac, readable only by you. Nothing is sent anywhere except to Plaid when you refresh. Imports are added to your history and never deleted; a row Plaid also has is kept but counted once.</p></section>';
+  if(state.service)return '<section class="card"><h2>Privacy</h2><p class="muted" style="margin:0">Your data lives in a private folder on this Mac, readable only by you. Nothing is sent anywhere except to Plaid when you refresh, and to Anthropic only when you drop a statement to be read. Imports are added to your history and never deleted; a row Plaid also has is kept but counted once.</p></section>';
   return '<section class="card"><h2>Privacy</h2><p class="muted" style="margin:0">Your data is kept in this app on this device. It is not sent to a server and nothing is shared. A bundle or CSV you open is read in this window only.</p>'
    +(state.confirmForget?'<div class="row"><span class="err">This removes all data from this app. Your original files are not touched.</span><button class="danger" data-act="forget-yes">Remove everything</button><button data-act="forget-no">Keep it</button></div>':'<div><button class="danger" data-act="forget">Remove all data from this app</button></div>')+'</section>';
 }
@@ -911,6 +926,107 @@ function acctMapPanel(){
   });
   return h+'</tbody></table></div>';
 }
+/* ---------- merchants that still need a category ---------- */
+var CATS=['Dining & Entertainment','Groceries','Travel','Transit','Shopping & Merchandise','Health & Personal Care','Housing & Utilities','Subscriptions & Memberships','Charitable Giving & Gifts','Debt & Fees','Taxes','Cash & P2P (Unresolved)','Transfers & Payments','Income'];
+function uncategorizedPanel(){
+  var svc=state.service;if(!svc||svc.demo||!state.bundle)return '';
+  var by={},u=state.unc;
+  state.bundle.transactions.forEach(function(t){if(t.category!=='Other')return;var k=t.merchant.toLowerCase(),g=by[k]||(by[k]={key:k,merchant:t.merchant,n:0,total:0,last:''});g.n++;g.total+=t.amount;if(t.date>g.last)g.last=t.date;});
+  var groups=Object.keys(by).map(function(k){return by[k];}).sort(function(a,b){return Math.abs(b.total)-Math.abs(a.total);});
+  u.groups=groups;
+  if(!groups.length)return '';
+  var n=groups.reduce(function(a,g){return a+g.n;},0);
+  var cats=CATS.slice();state.bundle.transactions.forEach(function(t){if(t.category&&t.category!=='Other'&&cats.indexOf(t.category)<0)cats.push(t.category);});
+  return '<section class="panel" id="unc"><h2>Needs a category</h2><p class="muted sm" style="margin-top:0">'+n.toLocaleString('en-US')+' transactions from '+groups.length+' merchants are in "Other". Pick a category once and it applies to past and future ones. Shorten the text to cover similar names.</p>'
+   +groups.slice(0,u.limit).map(function(g,i){
+      var p=u.picks[g.key]||{},w=u.warn[g.key];
+      return '<div class="unc"><div class="row" style="justify-content:space-between"><b>'+esc(g.merchant)+'</b><span class="muted sm">'+g.n+' × · '+money(g.total)+' · last '+esc(g.last)+'</span></div>'
+       +'<div class="row"><input type="text" data-unc="pattern" data-i="'+i+'" value="'+esc(p.pattern!=null?p.pattern:g.merchant)+'" aria-label="Text to match for '+esc(g.merchant)+'">'
+       +'<select data-unc="cat" data-i="'+i+'" aria-label="Category for '+esc(g.merchant)+'"><option value="">Category...</option>'+cats.map(function(c){return '<option'+(p.cat===c?' selected':'')+'>'+esc(c)+'</option>';}).join('')+'</select>'
+       +'<button data-act="unc-apply" data-i="'+i+'">'+(w?'Apply anyway':'Apply')+'</button></div>'+(w?'<p class="err sm" role="alert">'+esc(w)+'</p>':'')+'</div>';
+    }).join('')
+   +(groups.length>u.limit?'<div class="row"><button data-act="unc-more">Show more</button></div>':'')+'</section>';
+}
+function applyRule(i){
+  var u=state.unc,g=u.groups[i];if(!g)return;
+  var p=u.picks[g.key]||{},pattern=(p.pattern!=null?p.pattern:g.merchant).trim(),cat=p.cat;
+  if(!cat){u.warn[g.key]='Choose a category first.';render();return;}
+  var body={pattern:pattern,category:cat},confirmed=u.warn[g.key]&&p.confirm===pattern+'|'+cat;
+  function send(){
+    return api('POST','/api/rules',body).then(function(r){
+      delete u.picks[g.key];delete u.warn[g.key];
+      return loadFromService(r.changed.toLocaleString('en-US')+' transaction'+(r.changed===1?'':'s')+' now in '+cat+'.').then(render);
+    });
+  }
+  (confirmed?send():api('POST','/api/rules',{pattern:pattern,category:cat,dry_run:true}).then(function(d){
+    var moved=Object.keys(d.also_moves);
+    if(!moved.length)return send();
+    u.warn[g.key]='This text also matches transactions already in '+moved.map(function(c){return c+' ('+d.also_moves[c]+')';}).join(', ')+'. Rows an older rule already covers stay there; the rest would move to '+cat+'. Apply anyway?';
+    (u.picks[g.key]=u.picks[g.key]||{}).confirm=pattern+'|'+cat;render();
+  })).catch(function(e){u.warn[g.key]=e.message;render();});
+}
+
+/* ---------- statements read by Claude ---------- */
+function extractKeyCard(){
+  if(state.extKey===null){api('GET','/api/extract/key').then(function(r){state.extKey=!!r.present;render();},function(){state.extKey=false;});return '';}
+  if(state.extKey)return '<section class="card"><h2>Read statements with Claude</h2><p class="muted" style="margin:0">Ready. Drop a PDF or screenshot above. The file is sent to Anthropic to read it, and nothing else is. You review every row before it is saved.</p></section>';
+  return '<section class="card"><h2>Read statements with Claude (optional)</h2><p class="muted" style="margin:0">For an account Plaid cannot reach, drop a statement PDF or a screenshot and Claude reads the transactions and balances for you to check. This needs your own Anthropic API key (<a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">create one</a>); a statement costs a few cents. The key is kept in your Keychain. The file is sent to Anthropic to read it, and nothing else is.</p>'
+   +'<div class="row"><input type="password" id="ext-key" placeholder="Anthropic API key" autocomplete="off" aria-label="Anthropic API key"><button class="pri" data-act="ext-save-key">Save key</button><span class="err" id="ext-key-err"></span></div></section>';
+}
+function startExtract(file){
+  if(file.size>25*1024*1024){state.err='That file is over 25 MB.';state.msg='';render();return;}
+  var fr=new FileReader();
+  fr.onerror=function(){state.err='Could not read that file.';render();};
+  fr.onload=function(){
+    var b64=String(fr.result).split(',')[1]||'';
+    state.err='';state.msg='Reading '+file.name+' with Claude. This can take a minute...';state.ext=null;render();
+    api('POST','/api/extract',{name:file.name,data:b64}).then(function(d){
+      var accts=state.bundle?state.bundle.accounts:[];
+      d.statements.forEach(function(s,i){
+        var hit=Core.matchAccountName(s.account_name+' '+s.institution,accts)||Core.matchAccountName(s.account_name,accts);
+        s.choice={to:hit||'new',name:s.account_name||('Account '+(i+1)),institution:s.institution,kind:s.kind,setBal:!hit&&s.closing_balance!=null};
+        s.limit=50;
+      });
+      state.ext=d;state.msg=d.duplicate?'You already imported this file, so Claude was not called again. Review it below or cancel.':'Check the numbers below, then import.';render();
+    },function(e){
+      state.msg='';state.err=e.code==='NO_KEY'||e.code==='BAD_KEY'?e.message:'Could not read the statement: '+e.message;if(e.code==='NO_KEY'||e.code==='BAD_KEY')state.extKey=false;render();});
+  };
+  fr.readAsDataURL(file);
+}
+function extractPanel(){
+  var d=state.ext,accts=(state.bundle?state.bundle.accounts:[]),h='<section class="panel"><h2>Review '+esc(d.file)+'</h2>';
+  if(d.dropped_rows)h+='<p class="muted sm">'+d.dropped_rows+' rows could not be read and were left out.</p>';
+  if(!d.statements.length)h+='<p class="muted">Claude found no statements in this file.</p>';
+  d.statements.forEach(function(s,i){
+    var c=s.check,badge=c.ok===true?'<span class="ok">Balances match</span>':c.ok===false?'<span class="err">Off by '+money(Math.abs(c.diff))+'. Check the rows below.</span>':'<span class="muted">No balance check for this file</span>';
+    var ch=s.choice;
+    h+='<div class="panel" style="margin-top:8px"><h3 style="margin:0">'+esc(s.institution||'Statement')+' '+esc(s.account_name)+(s.last4?' ····'+esc(s.last4):'')+'</h3>'
+     +'<p class="muted sm" style="margin:0">'+esc(s.period_start||'?')+' to '+esc(s.period_end||'?')+(s.opening_balance!=null?'. Opening '+money(s.opening_balance):'')+(s.closing_balance!=null?', closing '+money(s.closing_balance):'')+'. '+badge+'</p>'
+     +'<div class="formgrid"><label>Goes into<select data-ext="to" data-i="'+i+'"><option value="skip"'+(ch.to==='skip'?' selected':'')+'>Skip this account</option><option value="new"'+(ch.to==='new'?' selected':'')+'>New account</option>'
+     +accts.map(function(a){return '<option value="'+esc(a.id)+'"'+(ch.to===a.id?' selected':'')+'>'+esc(a.name)+'</option>';}).join('')+'</select></label>'
+     +(ch.to==='new'?'<label>Name<input type="text" data-ext="name" data-i="'+i+'" value="'+esc(ch.name)+'"></label><label>Type<select data-ext="kind" data-i="'+i+'">'+['cash','credit','investment','retirement','loan'].map(function(k){return '<option value="'+k+'"'+(ch.kind===k?' selected':'')+'>'+({cash:'Checking or savings',credit:'Credit card',investment:'Investment',retirement:'Retirement',loan:'Loan'})[k]+'</option>';}).join('')+'</select></label>':'')+'</div>'
+     +(ch.to!=='skip'&&s.closing_balance!=null?'<label class="row" style="gap:8px;font-weight:400"><input type="checkbox" data-ext="setBal" data-i="'+i+'"'+(ch.setBal?' checked':'')+'> Set this account\'s balance to the closing balance ('+money(s.closing_balance)+')</label>':'')
+     +'<div class="tablewrap"><table><thead><tr><th>Date</th><th>Description</th><th class="n">Amount</th><th></th></tr></thead><tbody>'
+     +s.transactions.slice(0,s.limit).map(function(t,j){return '<tr><td><input type="text" size="10" data-ext="date" data-i="'+i+'" data-j="'+j+'" value="'+esc(t.date)+'" aria-label="Date"></td><td><input type="text" data-ext="desc" data-i="'+i+'" data-j="'+j+'" value="'+esc(t.description)+'" aria-label="Description"></td><td class="n"><input type="text" size="9" data-ext="amount" data-i="'+i+'" data-j="'+j+'" value="'+t.amount.toFixed(2)+'" aria-label="Amount"></td><td><button data-act="ext-del" data-i="'+i+'" data-j="'+j+'" aria-label="Remove this row">Remove</button></td></tr>';}).join('')
+     +'</tbody></table></div>'+(s.transactions.length>s.limit?'<div class="row"><button data-act="ext-more" data-i="'+i+'">Show all '+s.transactions.length+' rows</button></div>':'')
+     +'<p class="muted sm" style="margin:0">Charges and withdrawals are positive, deposits and payments negative. Deposits are not counted in spending.</p></div>';
+  });
+  return h+'<div class="row"><button class="primary" data-act="ext-import"'+(d.statements.length?'':' disabled')+'>Import transactions</button><button data-act="ext-cancel">Cancel</button></div></section>';
+}
+function extractCommit(){
+  var d=state.ext,sts=[],chs=[];
+  d.statements.forEach(function(s){
+    var c=s.choice;if(c.to==='skip')return;
+    sts.push({closing_balance:s.closing_balance,kind:s.kind,account_name:s.account_name,institution:s.institution,transactions:s.transactions});
+    chs.push(c.to==='new'?{new:{name:c.name,institution:c.institution,kind:c.kind},set_balance:!!c.setBal}:{account:c.to,set_balance:!!c.setBal});
+  });
+  if(!sts.length){state.ext=null;render();return;}
+  state.msg='Importing...';render();
+  api('POST','/api/extract/commit',{statements:sts,choices:chs}).then(function(res){
+    state.ext=null;
+    return loadFromService('Imported '+res.added.toLocaleString('en-US')+' transactions'+(res.duplicates?', '+res.duplicates+' already present':'')+(res.covered_by_plaid?', '+res.covered_by_plaid+' covered by Plaid':'')+(res.deposits_skipped?', '+res.deposits_skipped+' deposits not counted':'')+'.');
+  }).then(render,function(e){state.msg='';state.err='Import failed: '+e.message;render();});
+}
 function csvPanel(){
   var c=state.csv,opt=function(sel,none){return (none?'<option value="-1">'+none+'</option>':'')+c.headers.map(function(h,i){return '<option value="'+i+'"'+(sel===i?' selected':'')+'>'+esc(h||('Column '+(i+1)))+'</option>';}).join('');};
   var accOpts=state.bundle.accounts.filter(function(a){return a.kind==='cash'||a.kind==='credit';}).map(function(a){return '<option value="'+esc(a.id)+'"'+(c.account===a.id?' selected':'')+'>'+esc(a.name)+'</option>';}).join('');
@@ -1056,6 +1172,18 @@ document.addEventListener('click',function(e){
   if(a==='sel-cat'){state.cat=state.cat===t.dataset.cat?'':t.dataset.cat;state.limit=50;render();return;}
   if(a==='open-bundle')$('#file-bundle').click();
   else if(a==='pick-csv')$('#file-csv').click();
+  else if(a==='pick-stmt')$('#file-stmt').click();
+  else if(a==='unc-apply')applyRule(+t.dataset.i);
+  else if(a==='unc-more'){state.unc.limit+=15;render();}
+  else if(a==='ext-cancel'){state.ext=null;state.msg='';render();}
+  else if(a==='ext-import')extractCommit();
+  else if(a==='ext-more'){state.ext.statements[+t.dataset.i].limit=1e9;render();}
+  else if(a==='ext-del'){var xs=state.ext.statements[+t.dataset.i];xs.transactions.splice(+t.dataset.j,1);render();}
+  else if(a==='ext-save-key'){
+    var ke=$('#ext-key'),er=$('#ext-key-err');if(!ke.value.trim()){er.textContent='Paste your key first.';return;}
+    er.textContent='Checking...';
+    api('POST','/api/extract/key',{key:ke.value.trim()}).then(function(){ke.value='';state.extKey=true;state.msg='Key saved in your Keychain.';state.err='';render();},function(e){er.textContent=e.message;});
+  }
   else if(a==='demo-on')api('POST','/api/demo',{on:true}).then(function(){location.reload();},function(e){state.err=e.message;render();});
   else if(a==='demo-off')api('POST','/api/demo',{on:false}).then(function(){location.reload();},function(e){state.err=e.message;render();});
   else if(a==='open-safari'){var sm=$('#safari-msg');sm.textContent='Opening Safari...';api('POST','/api/open-in-safari',{}).then(function(){sm.textContent='Safari is open. Choose File, then Add to Dock.';},function(e){sm.textContent='Could not open Safari: '+e.message;});}
@@ -1083,6 +1211,25 @@ document.addEventListener('change',function(e){
   var t=e.target;
   if(t.id==='file-bundle'&&t.files[0]){readFile(t.files[0],loadBundleText);t.value='';}
   else if(t.id==='file-csv'&&t.files[0]){startCsv(t.files[0]);t.value='';}
+  else if(t.id==='file-stmt'&&t.files[0]){startExtract(t.files[0]);t.value='';}
+  else if(t.dataset&&t.dataset.unc){
+    var ug=state.unc.groups[+t.dataset.i];if(!ug)return;
+    var up=state.unc.picks[ug.key]||(state.unc.picks[ug.key]={});up[t.dataset.unc]=t.value;delete state.unc.warn[ug.key];
+  }
+  else if(state.ext&&t.dataset&&t.dataset.ext){
+    var xs=state.ext.statements[+t.dataset.i],f=t.dataset.ext;
+    if(f==='to'){xs.choice.to=t.value;render();}
+    else if(f==='name')xs.choice.name=t.value;
+    else if(f==='kind')xs.choice.kind=t.value;
+    else if(f==='setBal')xs.choice.setBal=t.checked;
+    else{
+      var row=xs.transactions[+t.dataset.j];
+      if(f==='desc')row.description=t.value.trim();
+      else if(f==='date'){if(Core.parseDate(t.value))row.date=Core.parseDate(t.value);}
+      else if(f==='amount'){var v=Core.parseAmount(t.value);if(isFinite(v))row.amount=Core.r2(v);}
+      render();
+    }
+  }
   else if(t.id==='f-period'){state.period=t.value;state.limit=50;render();}
   else if(t.id==='f-account'){state.account=t.value;state.limit=50;render();}
   else if(t.dataset&&t.dataset.bal!=null&&state.service){var sa=state.bundle.accounts[+t.dataset.bal];if(!sa.manual)return;postImport([{id:sa.id,name:sa.name,institution:sa.institution,kind:sa.kind,balance:Core.r2(Math.abs(+t.value||0)),manual:true}],[],'csv',function(){return 'Updated '+sa.name+'.';});}
@@ -1095,7 +1242,9 @@ document.addEventListener('dragleave',function(e){var d=e.target.closest&&e.targ
 document.addEventListener('drop',function(e){
   var d=e.target.closest&&e.target.closest('#drop');if(!d)return;e.preventDefault();d.classList.remove('over');
   var f=e.dataTransfer.files[0];if(!f)return;
-  if(/\.csv$/i.test(f.name))startCsv(f);else readFile(f,loadBundleText);
+  if(/\.csv$/i.test(f.name))startCsv(f);
+  else if(/\.(pdf|png|jpe?g|webp|gif|heic)$/i.test(f.name)){if(state.service&&!state.service.demo)startExtract(f);else{state.err='Reading statements needs the Personal Finance app on your Mac.';render();}}
+  else readFile(f,loadBundleText);
 });
 /* tooltip: enhances the table view, never the only way to read a value */
 var tip=$('#tip');
@@ -1153,7 +1302,7 @@ function autoLoadFile(){
     }
   }catch(e){}
 }
-if(/^(127\.0\.0\.1|localhost)$/.test(location.hostname)){
+if(/^(127\.0\.0\.1|localhost|[a-z0-9.-]+\.ts\.net)$/.test(location.hostname)){
   /* served by the local service: its data folder is the source of truth */
   connectService().then(function(ok){if(ok)return loadFromService();restore();autoLoadFile();}).then(function(){showUpdated();render();});
 }else{restore();autoLoadFile();showUpdated();render();}

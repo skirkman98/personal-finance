@@ -125,6 +125,22 @@ class Security(Base):
         self.assertEqual(self.raw("GET", "/", headers={"Host": "evil.example"})[0], 400)
         self.assertEqual(self.raw("GET", "/api/session", headers={"Host": "evil.example:%d" % self.port})[0], 400)
 
+    def test_tailscale_name_is_allowed_only_once_configured_and_only_for_ts_net(self):
+        h = {"Host": "my-mac.tail1234.ts.net"}
+        self.assertEqual(self.raw("GET", "/", headers=h)[0], 400)                       # not configured: refused
+        cfg = store.config()
+        cfg["remote_hosts"] = ["my-mac.tail1234.ts.net", "evil.example"]               # a non-ts.net entry is ignored
+        store.write_json(store.path("config.json"), cfg)
+        self.assertEqual(self.raw("GET", "/", headers=h)[0], 200)
+        self.assertEqual(self.raw("GET", "/", headers={"Host": "evil.example"})[0], 400)
+        tok = self.raw("GET", "/api/session", headers=dict(h, **{"Origin": "https://my-mac.tail1234.ts.net"}))
+        self.assertEqual(tok[0], 200)
+        self.assertEqual(self.raw("GET", "/api/status", headers=dict(h, Origin="https://evil.example", **{"X-Household-Token": self.token}))[0], 403)
+        self.assertEqual(self.raw("GET", "/api/status", headers=dict(h, Origin="https://my-mac.tail1234.ts.net", **{"X-Household-Token": self.token}))[0], 200)
+        self.assertTrue(service.valid_remote_host("a.b.ts.net"))
+        self.assertFalse(service.valid_remote_host("ts.net"))
+        self.assertFalse(service.valid_remote_host("a.ts.net.evil.com"))
+
     def test_cross_origin_refused_even_for_session_and_with_token(self):
         for path in ("/api/session", "/api/status"):
             st, _, _ = self.req("GET", path, headers={"Origin": "https://evil.example"})

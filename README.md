@@ -8,7 +8,7 @@ A private finance app for your own Mac. One Dock app, four tabs, one set of data
 - **Retirement:** how long a portfolio lasts, with taxes, Social Security, pensions and a withdrawal order. It starts from the same account balances, and each person's Social Security and pension have their own color.
 
 Everything runs on your computer. Your data is stored in a folder only you can read, and nothing is sent anywhere except to
-Plaid, if you choose to connect banks. There is no account, no server, and nothing to pay this project for.
+Plaid, if you choose to connect banks, and to Anthropic, only for a statement you drop to be read. There is no account, no server, and nothing to pay this project for.
 
 Two things for anyone trying it out: **Explore with demo data** (on Home) fills every tab with made-up numbers and blocks imports until you exit, so it is safe to click around; and the **Auto / Light / Dark** control in the top bar follows your computer unless you pick one.
 
@@ -28,11 +28,23 @@ On Home, open **Put Personal Finance in your Dock** and click **Open in Safari**
 Personal Finance as its own app with its own icon, and clicking the Dock icon always brings up the same window. The installed launcher can also
 open in Safari instead of Chrome: `python3 -m pipeline browser safari` (or `chrome`, or `browser` for your default browser).
 
+### On your phone
+
+The screens fit a phone (the four tabs sit along the bottom). To open the app on your phone, install Tailscale on the Mac and the phone,
+run `tailscale serve --bg 8765` (never `funnel`), then `python3 -m pipeline phone YOUR-MAC.YOUR-TAILNET.ts.net` and restart the app. Only
+names ending in `.ts.net` are accepted, and only once you add them; the per-run token and Host and Origin checks still apply. The phone works
+while the Mac is on and awake. `python3 -m pipeline phone off` turns it off. Home has the same steps under "Use Personal Finance on your phone".
+
 ## Bringing your data in
 
 - **Bank files.** On Home, choose Import bank files. One file can hold one account, or many: pick the Account column and say
   where each account goes. Importing the same history again is harmless, and "only add history older than what I already have" lets you
   load a long export once without overlap. The original files are saved on your computer.
+- **Statements (PDF or screenshot).** For an account Plaid cannot reach, drop a statement on Home. Claude reads the accounts, balances and
+  transactions, and shows them for you to check: the balance check says whether opening plus the rows equals the closing balance, and you can
+  fix or remove any row before importing. This is optional and needs your own Anthropic API key (Home explains how; it is stored in the
+  Keychain, never in a file). **The file is sent to Anthropic to read it, and nothing else is.** A statement costs a few cents, the same file
+  is never read twice, and the original is kept in `imports/statements`. `python3 -m pipeline extract FILE` previews a reading without importing.
 - **Plaid (optional).** Plaid reads balances and transactions from your banks. Each household uses its own free Plaid account:
   sign up at dashboard.plaid.com, then open Personal Finance, choose Set up Plaid, and paste your client ID and secret. They are stored in the
   macOS Keychain. After that, Connect a bank walks you through each login, and Refresh from Plaid updates everything.

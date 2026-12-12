@@ -1,39 +1,105 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Set up Plaid</title>
 <style>
-:root{--bg:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--ring:rgba(11,11,11,.12);--link:#1b64be;--crit:#c92f30;--good:#006c10}
-@media (prefers-color-scheme:dark){:root{--bg:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--ring:rgba(255,255,255,.12);--link:#6aabf1;--crit:#eb6263;--good:#53c556}}
+:root{--bg:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--ring:rgba(11,11,11,.12);--link:#1b64be;--crit:#c92f30;--good:#006c10;--wash:rgba(27,100,190,.08)}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--ring:rgba(255,255,255,.12);--link:#6aabf1;--crit:#eb6263;--good:#53c556;--wash:rgba(106,171,241,.12)}}
+*{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
-main{max-width:560px;margin:0 auto;padding:24px 16px}
+main{max-width:560px;margin:0 auto;padding:24px 16px calc(32px + env(safe-area-inset-bottom))}
+h1{margin:0 0 4px;font-size:26px}
 .panel{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.panel h2{margin:0;font-size:18px}
 label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
-input,select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--ring);background:var(--bg);color:var(--ink)}
-button{font:inherit;font-weight:600;padding:10px 14px;border-radius:8px;border:0;background:var(--link);color:#fff;cursor:pointer}
-button:disabled{opacity:.5}.muted{color:var(--ink2);font-size:14px}.err{color:var(--crit)}.ok{color:var(--good)}
+input,select{font:inherit;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid var(--ring);background:var(--bg);color:var(--ink);width:100%}
+button,a.btn{font:inherit;font-weight:600;min-height:44px;padding:10px 14px;border-radius:8px;border:0;background:var(--link);color:#fff;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button.sec,a.btn.sec{background:transparent;color:var(--link);border:1px solid var(--ring)}
+button:disabled{opacity:.5}
+.muted{color:var(--ink2);font-size:14px;margin:0}.err{color:var(--crit)}.ok{color:var(--good)}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.steps{display:flex;gap:6px;margin:12px 0 16px;padding:0;list-style:none}
+.steps li{flex:1;height:6px;border-radius:3px;background:var(--ring)}
+.steps li.on{background:var(--link)}.steps li.done{background:var(--good)}
+ol.how{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px}
+.tip{background:var(--wash);border-radius:8px;padding:10px 12px;font-size:14px}
+section[hidden]{display:none}
+code{font-size:13px}
 </style></head><body><main>
 <h1>Set up Plaid</h1>
-<div class="panel">
-<p class="muted">Plaid is the service that reads your bank balances and transactions. Each household uses its own free Plaid account:
-sign up at dashboard.plaid.com, then copy your <b>client_id</b> and <b>secret</b> from Team Settings &rarr; Keys. They are stored in this Mac's Keychain
-and never leave this computer except to talk to Plaid.</p>
-<label>Client ID<input id="cid" autocomplete="off" spellcheck="false"></label>
-<label>Secret<input id="sec" type="password" autocomplete="off" spellcheck="false"></label>
-<label>Environment<select id="env"><option value="trial">Trial / Production (real banks)</option><option value="sandbox">Sandbox (fake data, for testing)</option></select></label>
-<button id="go">Save and test</button>
-<p id="msg" class="muted"></p>
-</div></main>
+<p class="muted" id="count">Step 1 of 3</p>
+<ul class="steps" aria-hidden="true"><li id="b1" class="on"></li><li id="b2"></li><li id="b3"></li></ul>
+
+<section id="s1" class="panel" aria-labelledby="h1a">
+<h2 id="h1a">1. Make a free Plaid account</h2>
+<p class="muted">Plaid is the service that reads your bank balances and transactions. Each household has its own account, so your keys never touch anyone else's. It takes about five minutes.</p>
+<ol class="how">
+<li>Open the Plaid sign-up page and create an account with your email. Say it is for personal use.</li>
+<li>Confirm your email, then log in to the Plaid dashboard.</li>
+<li>If Plaid asks you to apply for live bank access, do that and come back here. Test data works in the meantime.</li>
+</ol>
+<div class="row"><a class="btn" href="https://dashboard.plaid.com/signup" target="_blank" rel="noopener">Open Plaid sign-up</a><button class="sec" data-go="2">I have an account</button></div>
+<p class="tip" id="already" hidden>Plaid is already set up on this computer. You can go on to connect banks, or paste new keys to replace the stored ones.</p>
+<div class="row" id="skiprow" hidden><a class="btn sec" href="/link">Connect banks</a></div>
+</section>
+
+<section id="s2" class="panel" aria-labelledby="h2a" hidden>
+<h2 id="h2a">2. Find your keys</h2>
+<ol class="how">
+<li>In the Plaid dashboard, open <b>Developers</b>, then <b>Keys</b> (it is also under Team Settings).</li>
+<li>Copy the <b>client_id</b>. It is a string of letters and numbers.</li>
+<li>Copy the <b>Production</b> secret for real banks. Use the <b>Sandbox</b> secret only to try the app with fake data.</li>
+</ol>
+<p class="tip">Your keys go into this Mac's Keychain. They are never written to a file and never leave this computer, except to talk to Plaid.</p>
+<div class="row"><a class="btn sec" href="https://dashboard.plaid.com/developers/keys" target="_blank" rel="noopener">Open Plaid keys page</a><button data-go="3">I have them copied</button><button class="sec" data-go="1">Back</button></div>
+</section>
+
+<section id="s3" class="panel" aria-labelledby="h3a" hidden>
+<h2 id="h3a">3. Paste and test</h2>
+<label>Client ID<input id="cid" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text"></label>
+<label>Secret<input id="sec" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<label>Which secret is it?<select id="env"><option value="trial">Production: real banks</option><option value="sandbox">Sandbox: fake data for testing</option></select></label>
+<div class="row"><button id="go">Save and test</button><button class="sec" data-go="2">Back</button></div>
+<p id="msg" class="muted" role="status"></p>
+</section>
+
 <script>
 (async function(){
-  var msg=document.getElementById('msg'),go=document.getElementById('go');
+  var $=function(i){return document.getElementById(i);};
+  var cur=1;
+  function show(n){
+    cur=n;
+    [1,2,3].forEach(function(i){$('s'+i).hidden=i!==n;$('b'+i).className=i<n?'done':(i===n?'on':'');});
+    $('count').textContent='Step '+n+' of 3';
+    window.scrollTo(0,0);
+  }
+  document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-go]');if(b)show(+b.dataset.go);});
   var s=await (await fetch('/api/session')).json(),token=s.token;
-  if(s.configured)msg.textContent='Plaid is already set up on this Mac. Saving again replaces the stored keys.';
-  go.onclick=async function(){
-    msg.className='muted';msg.textContent='Checking with Plaid...';go.disabled=true;
-    var r=await fetch('/api/setup',{method:'POST',headers:{'Content-Type':'application/json','X-Household-Token':token},
-      body:JSON.stringify({client_id:document.getElementById('cid').value,secret:document.getElementById('sec').value,env:document.getElementById('env').value})});
-    var j=await r.json();go.disabled=false;
-    if(r.ok){msg.className='ok';msg.textContent='Saved. Next: connect your banks.';document.getElementById('sec').value='';setTimeout(function(){location.href='/link';},1200);}
-    else{msg.className='err';msg.textContent=(j.error||'Could not save')+(j.code?' ('+j.code+')':'');}
+  if(s.configured){$('already').hidden=false;$('skiprow').hidden=false;}
+
+  /* plain-English reasons for the errors Plaid returns most often */
+  var WHY={INVALID_API_KEYS:'Plaid did not accept that client ID and secret pair. Check that you copied both from the same Plaid account, and that the secret matches the choice above (Production or Sandbox).',
+    INVALID_CLIENT_ID:'Plaid does not recognize that client ID. Copy it again from Developers, then Keys.',
+    INVALID_SECRET:'Plaid did not accept that secret. Copy it again, and check you picked the right type (Production or Sandbox).',
+    UNAUTHORIZED_ENVIRONMENT:'Your Plaid account does not have live bank access yet. Apply for it in the Plaid dashboard, or choose Sandbox to try the app with fake data.',
+    NO_NETWORK:'Could not reach Plaid. Check your internet connection and try again.'};
+  function looksOff(cid,sec){
+    var hex=/^[0-9a-f]+$/i;
+    if(cid&&(!hex.test(cid)||cid.length!==24))return 'That client ID looks unusual (Plaid client IDs are 24 letters and numbers). I will still try it.';
+    if(sec&&(!hex.test(sec)||sec.length<28))return 'That secret looks unusual (Plaid secrets are about 30 letters and numbers). I will still try it.';
+    return '';
+  }
+  $('go').onclick=async function(){
+    var cid=$('cid').value.trim(),sec=$('sec').value.trim(),msg=$('msg'),go=$('go');
+    if(!cid||!sec){msg.className='muted err';msg.textContent='Paste both the client ID and the secret.';return;}
+    var warn=looksOff(cid,sec);
+    msg.className='muted';msg.textContent=(warn?warn+' ':'')+'Checking with Plaid...';go.disabled=true;
+    try{
+      var r=await fetch('/api/setup',{method:'POST',headers:{'Content-Type':'application/json','X-Household-Token':token},
+        body:JSON.stringify({client_id:cid,secret:sec,env:$('env').value})});
+      var j=await r.json();
+      if(r.ok){msg.className='ok';msg.textContent='Saved. Your keys work. Next: connect your banks.';$('sec').value='';setTimeout(function(){location.href='/link';},1200);}
+      else{msg.className='err';msg.textContent=WHY[j.code]||((j.error||'Could not save')+(j.code?' ('+j.code+')':''));}
+    }catch(e){msg.className='err';msg.textContent='Could not reach the Personal Finance service. Is it running?';}
+    go.disabled=false;
   };
 })();
-</script></body></html>
+</script></main></body></html>

@@ -3,11 +3,12 @@
     python3 -m pipeline serve        ->  http://127.0.0.1:8765
 
 Security model (this process can read bank data and use Plaid credentials, so a web page must never be able to drive it):
-  * binds 127.0.0.1 only
+  * binds 127.0.0.1 only (a phone reaches it through `tailscale serve` on this Mac; see `phone` in __main__.py)
   * Host header must be 127.0.0.1 or localhost (blocks DNS rebinding)
   * a browser's cross-origin requests are refused (Origin and Sec-Fetch-Site checks), and no CORS headers are ever sent
   * every /api call needs the per-run token, which only a same-origin page can fetch from /api/session
-  * no response ever contains an access token or the Plaid secret
+  * no response ever contains an access token, the Plaid secret or the Anthropic key
+  * a statement is sent to Anthropic only when the person drops one on Home (see extract.py)
 """
 import hmac
 import json
@@ -19,7 +20,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-from . import __version__, importer, linking, plaid_api, run, store
+from . import __version__, categorize, export, extract, importer, ledger, linking, plaid_api, run, store
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
@@ -29,6 +30,12 @@ PAGES = {"/": "finance.html", "/networth": "finance.html", "/spending": "finance
          "/retirement": "retirement.html"}  # the four tabs: Home, Net Worth and Spending are one page that reads its tab from the address
 TYPES = {".html": "text/html; charset=utf-8", ".webmanifest": "application/manifest+json", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
          ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon"}
+
+
+def valid_remote_host(h):
+    """Only a Tailscale machine name: reachable by your own devices, never an open web address."""
+    import re
+    return bool(re.fullmatch(r"[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)*\.ts\.net", str(h).lower()))
 
 
 class Refresh:
@@ -98,18 +105,23 @@ class Handler(BaseHTTPRequestHandler):
     def _err(self, status, message, **extra):
         self._send(status, dict({"error": message}, **extra))
 
+    def _remote_hosts(self):
+        """Tailscale names (NAME.ts.net) the person has allowed for phone access: see `python3 -m pipeline phone`."""
+        return {h.lower() for h in (store.config().get("remote_hosts") or []) if valid_remote_host(h)}
+
     def _local_only(self, api=True):
         """Host is always checked. Origin / Sec-Fetch-Site are enforced on /api calls (the only place a hostile web page could
         do harm); merely loading a page cannot read or change anything, because every API call still needs the token."""
         port = self.server.port
         host = (self.headers.get("Host") or "").lower()
-        if host not in ("127.0.0.1:%d" % port, "localhost:%d" % port):
+        remote = self._remote_hosts()      # reached through `tailscale serve`, which forwards the original host name
+        if host not in ("127.0.0.1:%d" % port, "localhost:%d" % port) and host not in remote:
             self._err(400, "bad host")
             return False
         if not api:
             return True
         origin = self.headers.get("Origin")
-        if origin and origin not in ("http://127.0.0.1:%d" % port, "http://localhost:%d" % port):
+        if origin and origin not in ("http://127.0.0.1:%d" % port, "http://localhost:%d" % port) and origin not in {"https://" + h for h in remote}:
             self._err(403, "cross-origin request refused")
             return False
         site = self.headers.get("Sec-Fetch-Site")
@@ -167,6 +179,8 @@ class Handler(BaseHTTPRequestHandler):
             self._api_post(path, body)
         except plaid_api.PlaidError as e:
             self._err(400, e.message or e.code, code=e.code)
+        except extract.ExtractError as e:
+            self._err(400, e.message, code=e.code)
         except store.Busy:
             self._err(409, "another refresh or import is running; try again in a minute", code="BUSY")
         except Exception as e:
@@ -205,6 +219,8 @@ class Handler(BaseHTTPRequestHandler):
             if b is None:
                 return self._err(404, "no bundle yet; run a refresh")
             return self._send(200, b)
+        if path == "/api/extract/key":
+            return self._send(200, {"present": extract.key_present()})
         if path == "/api/items":
             return self._send(200, {"items": linking.items_health()})
         if path == "/api/retirement-store":   # saved Retirement versions live in the data folder, not only in one browser
@@ -229,7 +245,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/demo":
             self.server.demo = bool(body.get("on"))
             return self._send(200, {"demo": self.server.demo})
-        if self.server.demo and path in ("/api/refresh", "/api/import", "/api/link/token", "/api/link/exchange", "/api/setup"):
+        if self.server.demo and path in ("/api/refresh", "/api/import", "/api/link/token", "/api/link/exchange", "/api/setup",
+                                         "/api/extract", "/api/extract/commit", "/api/extract/key", "/api/rules"):
             return self._err(409, "You are exploring demo data. Exit the demo first.", code="DEMO")
         if path == "/api/refresh":
             started = self.server.refresh.start()
@@ -248,6 +265,44 @@ class Handler(BaseHTTPRequestHandler):
                            {"client_id": cid, "secret": secret, "env": env}, retries=1)
             plaid_api.save_credentials(cid, secret, env)
             return self._send(200, {"ok": True})
+        if path == "/api/extract/key":
+            k = str(body.get("key", "")).strip()
+            if not k:
+                return self._err(400, "paste your Anthropic API key")
+            extract.check_key(k)          # prove it works before storing it
+            extract.save_key(k)
+            return self._send(200, {"ok": True})
+        if path == "/api/extract":
+            import base64
+            name = str(body.get("name") or "statement")
+            try:
+                raw = base64.b64decode(body.get("data") or "", validate=True)
+            except ValueError:
+                return self._err(400, "file data is not valid base64")
+            return self._send(200, extract.extract(name, raw))
+        if path == "/api/extract/commit":
+            sts, ch = body.get("statements"), body.get("choices")
+            if not isinstance(sts, list) or not isinstance(ch, list) or len(sts) != len(ch):
+                return self._err(400, "expected statements and one choice for each")
+            accts, txns = extract.to_import(sts, ch)
+            n = importer.import_transactions(accts, txns, "csv", only_older=bool(body.get("only_older")))
+            return self._send(200, n)
+        if path == "/api/rules":     # teach the app a merchant: one new rule, then everything is recategorized
+            try:
+                if body.get("dry_run"):
+                    return self._send(200, categorize.add_rule(body.get("pattern"), body.get("category"), body.get("match", "contains"),
+                                                               ledger.Ledger.load().active(), dry_run=True))
+                with store.lock():
+                    led = ledger.Ledger.load()
+                    res = categorize.add_rule(body.get("pattern"), body.get("category"), body.get("match", "contains"), led.rows)
+                    led.save()
+                    try:
+                        export.write()
+                    except RuntimeError:
+                        pass
+                return self._send(200, res)
+            except categorize.RuleError as e:
+                return self._err(400, str(e), code="BAD_RULE")
         if path == "/api/open-in-safari":   # lets Home offer "Open in Safari", the first step of Safari's Add to Dock
             if sys.platform != "darwin":
                 return self._err(400, "Safari is only on a Mac")

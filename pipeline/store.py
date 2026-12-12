@@ -50,6 +50,21 @@ def write_json(p, obj, indent=None):
         raise
 
 
+def write_text(p, text):
+    """Atomic, owner-only text write (used for rules.csv)."""
+    os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(p), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", newline="") as f:
+            f.write(text)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, p)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
 def config():
     return read_json(path("config.json"), {}) or {}
 
