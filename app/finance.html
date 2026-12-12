@@ -677,6 +677,54 @@ function waterfallChart(wf){
   });
   return s+'</svg>';
 }
+/* ---------- spending ---------- */
+function spendFiltered(){
+  return Core.filterTxns(state.bundle.transactions,{months:state.period==='all'?0:+state.period,account:state.account});
+}
+function viewSpending(){
+  var b=state.bundle,tx=spendFiltered(),months=Core.monthlySpend(tx),cats=Core.byCategory(tx),total=cats.reduce(function(s,c){return s+c.total;},0);
+  var nm=months.filter(function(m){return m.total>0;}).length||1;
+  var h='<section class="panel"><div class="filters"><label>Period <select id="f-period">'+[['3','Last 3 months'],['6','Last 6 months'],['12','Last 12 months'],['all','All time']].map(function(o){return '<option value="'+o[0]+'"'+(state.period===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></label>'
+   +'<label>Account <select id="f-account"><option value="all">All accounts</option>'+b.accounts.filter(function(a){return b.transactions.some(function(t){return t.account===a.id;});}).map(function(a){return '<option value="'+esc(a.id)+'"'+(state.account===a.id?' selected':'')+'>'+esc(a.name)+'</option>';}).join('')+'</select></label>'
+   +'<span class="muted sm">Spending leaves out payments and transfers.</span></div>'
+   +'<div class="grid3"><div class="stat"><h3>Total spent</h3><div class="v">'+money(total)+'</div></div><div class="stat"><h3>Average per month</h3><div class="v">'+money(total/nm)+'</div></div><div class="stat"><h3>Biggest category</h3><div class="v">'+esc(cats[0]?cats[0].category:'None')+'</div></div></div></section>';
+  if(!months.length)return h+'<section class="panel"><p class="muted">No transactions in this view. Import bank files on Home to see spending.</p></section>';
+  var mc=Core.monthlyByCategory(tx,4);
+  h+='<section class="panel"><h2>Spending by month</h2><div class="chart" id="chart-months">'+stackChart(mc)+'</div>'
+   +'<div class="legend" role="group" aria-label="Show or hide categories">'+mc.cats.map(function(c,i){var off=state.hideCats[c];return '<button class="catbtn'+(off?' off':'')+'" data-act="toggle-cat" data-cat="'+esc(c)+'" aria-pressed="'+(off?'false':'true')+'"><i class="cs" style="background:'+catColor(i,c)+'"></i>'+esc(c)+'</button>';}).join('')+'</div>'
+   +'<p class="muted sm">Tap a month to see where it went. Tap a category to hide or show it.</p>'
+   +'<details><summary>Table view</summary><div class="tablewrap"><table><thead><tr><th>Month</th><th class="n">Spent</th></tr></thead><tbody>'+months.map(function(m){return '<tr><td>'+monthLabel(m.month,true)+'</td><td class="n">'+money(m.total)+'</td></tr>';}).join('')+'</tbody></table></div></details></section>';
+  if(state.selMonth){
+    var mt=Core.topMerchants(tx.filter(function(t){return Core.monthKey(t.date)===state.selMonth;}),8),mmax=mt.reduce(function(a,x){return Math.max(a,x.total);},1);
+    h+='<section class="panel"><div class="filters"><h2 style="margin:0">'+monthLabel(state.selMonth,true)+': top merchants</h2><button data-act="sel-month" data-month="">Close</button></div>'+mt.map(function(x){return '<div class="hbar"><div class="nm" title="'+esc(x.merchant)+'">'+esc(x.merchant)+'</div><div class="tr"><div class="b" style="width:'+(x.total/mmax*72)+'%"></div><span class="val">'+money(x.total)+'</span></div></div>';}).join('')+'</section>';
+  }
+  var cf=Core.monthlyIncomeSpend(tx).filter(function(c){return c.income>0;});
+  if(cf.length>=2){
+    var tin=cf.reduce(function(a,c){return a+c.income;},0),tsp=cf.reduce(function(a,c){return a+c.spend;},0);
+    h+='<section class="panel"><h2>Money in vs money out</h2><div class="chart" id="chart-cashflow">'+flowChart(cf)+'</div><div class="legend"><span><i class="sw" style="background:var(--s3)"></i>Income</span><span><i class="sw" style="background:var(--s2)"></i>Spending</span></div>'
+     +'<p class="muted sm">Over these '+cf.length+' months you took in '+money(tin)+' and spent '+money(tsp)+', a savings rate of '+(tin>0?((tin-tsp)/tin*100).toFixed(0):0)+'%. Deposits are only captured from when they were turned on, so earlier months are left out. Income is paychecks and other deposits Plaid labels income; transfers and reimbursements are not income.</p></section>';
+  }
+  var top=cats.slice(0,9),rest=cats.slice(9),restTotal=rest.reduce(function(s,c){return s+c.total;},0),rows=top.slice();
+  if(rest.length)rows.push({category:'All other ('+rest.length+')',total:restTotal,count:rest.reduce(function(s,c){return s+c.count;},0)});
+  var max=rows.reduce(function(m,c){return Math.max(m,c.total);},1);
+  h+='<div class="grid2"><section class="panel"><h2>Where it went</h2><p class="muted sm" style="margin-top:0">Tap a category to filter the transactions below.</p><div>'+rows.map(function(c){return '<div class="hbar pick'+(state.cat===c.category?' on':'')+'" data-act="sel-cat" data-cat="'+esc(c.category)+'" role="button" tabindex="0"><div class="nm" title="'+esc(c.category)+'">'+esc(c.category)+'</div><div class="tr"><div class="b" style="width:'+(c.total/max*72)+'%"></div><span class="val">'+money(c.total)+'</span></div></div>';}).join('')+'</div>'
+   +'<details><summary>Table view</summary><div class="tablewrap"><table><thead><tr><th>Category</th><th class="n">Spent</th><th class="n">Share</th><th class="n">Charges</th></tr></thead><tbody>'+cats.map(function(c){return '<tr><td>'+esc(c.category)+'</td><td class="n">'+money(c.total)+'</td><td class="n">'+(total?(c.total/total*100).toFixed(0):0)+'%</td><td class="n">'+c.count+'</td></tr>';}).join('')+'</tbody></table></div></details></section>';
+  var tm=Core.topMerchants(tx,10);
+  h+='<section class="panel"><h2>Top merchants</h2><div class="tablewrap"><table><thead><tr><th>Merchant</th><th class="n">Spent</th><th class="n">Charges</th></tr></thead><tbody>'+tm.map(function(m){return '<tr><td class="wrap">'+esc(m.merchant)+'</td><td class="n">'+money(m.total)+'</td><td class="n">'+m.count+'</td></tr>';}).join('')+'</tbody></table></div></section></div>';
+  h+='<section class="panel"><h2>Transactions</h2><div class="filters"><input type="search" id="f-q" placeholder="Search merchant or category" value="'+esc(state.q)+'" aria-label="Search transactions" style="min-width:min(100%,300px)"><span class="muted sm" id="txn-count"></span></div><div class="tablewrap"><table><thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th>Account</th><th class="n">Amount</th></tr></thead><tbody id="txn-body"></tbody></table></div><div id="txn-more"></div></section>';
+  return h+viewRecurring();
+}
+function drawTxnTable(){
+  var b=state.bundle,tx=spendFiltered().slice().sort(function(a,c){return a.date<c.date?1:a.date>c.date?-1:0;}),q=state.q.trim().toLowerCase();
+  var names={};b.accounts.forEach(function(a){names[a.id]=a.name;});
+  if(state.cat)tx=tx.filter(function(t){return t.category===state.cat;});
+  if(q)tx=tx.filter(function(t){return (t.merchant+' '+t.category).toLowerCase().indexOf(q)>=0;});
+  var body=$('#txn-body');if(!body)return;
+  body.innerHTML=tx.slice(0,state.limit).map(function(t){return '<tr><td>'+fmtDate(t.date)+'</td><td class="wrap">'+esc(t.merchant)+'</td><td>'+esc(t.category)+'</td><td class="muted">'+esc(names[t.account]||t.account)+'</td><td class="n">'+(t.amount<0?'−':'')+money(Math.abs(t.amount))+'</td></tr>';}).join('')||'<tr><td colspan="5" class="muted">Nothing matches.</td></tr>';
+  $('#txn-count').innerHTML=tx.length.toLocaleString('en-US')+' transaction'+(tx.length===1?'':'s')+(state.cat?' in '+esc(state.cat)+' <button data-act="sel-cat" data-cat="">Clear</button>':'');
+  $('#txn-more').innerHTML=tx.length>state.limit?'<button data-act="more">Show 50 more</button>':'';
+}
+
 var CAT_FIXED=['var(--s1)','var(--s2)','var(--s3)','var(--s4)'];
 function catColor(i,name){return name==='All other'?'var(--mute)':CAT_FIXED[i%4];}
 function stackChart(mc){

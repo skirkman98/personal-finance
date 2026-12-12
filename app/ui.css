@@ -367,7 +367,7 @@ td,th{padding:3px 6px}
 /* chart controls and extras (uses existing tokens only) */
 .rng{display:inline-flex;gap:6px;margin-left:auto}
 .rng button{min-width:44px}
-.catbtn{white-space:nowrap;flex:none;min-height:0;display:inline-flex;gap:6px;align-items:center;padding:4px 10px;border:1px solid var(--bd);border-radius:999px;background:transparent;color:var(--fg);font:inherit;font-size:14px;cursor:pointer}
+.catbtn{white-space:nowrap;flex:none;display:inline-flex;gap:8px;align-items:center}
 .catbtn.off{opacity:.55;text-decoration:line-through}
 .catbtn .cs{flex:none;width:12px;height:12px;border-radius:3px;display:inline-block}
 .legend .ln{display:inline-block;width:18px;height:0;border-top:2px solid var(--fg);vertical-align:middle;margin-right:6px}
