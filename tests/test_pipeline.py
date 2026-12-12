@@ -108,6 +108,18 @@ class Categorize(unittest.TestCase):
     def test_other(self):
         self.assertEqual(categorize.categorize("ZZZ", "Other", None, self.rules), "Other")
 
+    def test_transfer_words_without_a_bank_category(self):
+        self.assertEqual(categorize.categorize("Online Payment Thank You", "Other", None, self.rules), "Transfers & Payments")
+        self.assertEqual(categorize.categorize("Zelle money sent to A Friend", "Other", None, self.rules), "Other")
+
+    def test_income_from_bank_category(self):
+        self.assertEqual(categorize.categorize("ACME PAYROLL", "Other", {"primary": "INCOME"}, self.rules), "Income")
+
+    def test_pin_beats_rules(self):
+        rows = [{"merchant": "NETFLIX.COM", "category": "Other", "pin": "Travel"}, {"merchant": "NETFLIX.COM", "category": "Other"}]
+        categorize.apply(rows, self.rules)
+        self.assertEqual([r["category"] for r in rows], ["Travel", "Subscriptions & Memberships"])
+
     def test_default_rules_load_and_match(self):
         self.assertEqual(categorize.categorize("STARBUCKS #12", "Other", None, categorize.load_rules()), "Dining & Entertainment")
 
@@ -157,3 +169,80 @@ class LedgerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DailyHistory(unittest.TestCase):
+    """pipeline/history.py: real snapshots stay exact; missing days are filled and marked estimated."""
+
+    @staticmethod
+    def snap(d, src, typ, sub, cur):
+        return {"date": d, "src": src, "type": typ, "subtype": sub, "current": cur}
+
+    def test_card_gap_is_filled_from_the_ledger_and_invest_is_interpolated(self):
+        from pipeline import history
+        snaps = [self.snap("2026-01-01", "card:X", "credit", "credit card", 100.0), self.snap("2026-01-04", "card:X", "credit", "credit card", 160.0),
+                 self.snap("2026-01-01", "invest:Y", "investment", "brokerage", 1000.0), self.snap("2026-01-04", "invest:Y", "investment", "brokerage", 1300.0)]
+        led = [{"account": "card:X", "date": "2026-01-02", "amount": 40.0, "source": "plaid"},
+               {"account": "card:X", "date": "2026-01-04", "amount": 20.0, "source": "plaid"}]
+        rows = {r["date"]: r for r in history.build(snaps, led)}
+        self.assertEqual(sorted(rows), ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04"])
+        self.assertEqual(rows["2026-01-01"]["credit"], 100.0)          # real day is untouched
+        self.assertNotIn("estimated", rows["2026-01-01"])
+        self.assertEqual(rows["2026-01-02"]["credit"], 140.0)           # 160 on the 4th, minus that day's 20 charge
+        self.assertEqual(rows["2026-01-03"]["credit"], 140.0)
+        self.assertEqual(rows["2026-01-02"]["investment"], 1100.0)      # a third of the way
+        self.assertTrue(rows["2026-01-02"]["estimated"])
+
+    def test_bank_balance_moves_the_other_way_and_manual_balances_hold(self):
+        from pipeline import history
+        snaps = [self.snap("2026-02-01", "bank:C", "depository", "checking", 500.0), self.snap("2026-02-03", "bank:C", "depository", "checking", 380.0)]
+        led = [{"account": "bank:C", "date": "2026-02-02", "amount": 120.0, "source": "plaid"}]
+        man = [{"date": "2026-02-03", "key": "art", "kind": "illiquid", "balance": 50000.0}]
+        rows = {r["date"]: r for r in history.build(snaps, led, man)}
+        self.assertEqual(rows["2026-02-02"]["cash"], 380.0)             # spent 120 on the 2nd, so still 380 at the end of the day
+        self.assertEqual(rows["2026-02-01"]["illiquid"], 50000.0)       # first typed balance is held backward
+        self.assertEqual(rows["2026-02-03"]["illiquid"], 50000.0)
+
+    def test_empty(self):
+        from pipeline import history
+        self.assertEqual(history.build([], []), [])
+
+
+class ImportedHistory(unittest.TestCase):
+    """Imported balance series carry an account back before its first snapshot; days with missing accounts go to `partial`."""
+
+    @staticmethod
+    def snap(d, src, typ, sub, cur):
+        return {"date": d, "src": src, "type": typ, "subtype": sub, "current": cur}
+
+    def test_import_extends_retirement_back_and_the_total_starts_when_everyone_has_data(self):
+        from pipeline import history
+        snaps = [self.snap("2026-03-01", "invest:K", "investment", "401k", 120.0), self.snap("2026-03-03", "invest:K", "investment", "401k", 140.0),
+                 self.snap("2026-03-02", "invest:B", "investment", "brokerage", 50.0), self.snap("2026-03-03", "invest:B", "investment", "brokerage", 60.0)]
+        imp = [{"srcs": ["invest:K"], "points": [{"date": "2026-02-27", "balance": 90.0}, {"date": "2026-03-01", "balance": 120.0}]}]
+        full, partial = history.build_all(snaps, [], [], imp)
+        self.assertEqual([r["date"] for r in full], ["2026-03-02", "2026-03-03"])        # first day the brokerage exists
+        self.assertEqual([r["date"] for r in partial], ["2026-02-27", "2026-02-28", "2026-03-01"])
+        p = {r["date"]: r for r in partial}
+        self.assertEqual(p["2026-02-27"]["retirement"], 90.0)
+        self.assertEqual(p["2026-02-28"]["retirement"], 105.0)                            # straight line between imported points
+        self.assertEqual(p["2026-03-01"]["retirement"], 120.0)
+        self.assertEqual(p["2026-02-28"]["known"], ["retirement"])                         # the brokerage is not known yet
+        self.assertEqual(p["2026-02-28"]["investment"], 0.0)
+
+    def test_manual_balances_stay_out_of_the_partial_stretch(self):
+        from pipeline import history
+        snaps = [self.snap("2026-03-01", "invest:K", "investment", "401k", 100.0), self.snap("2026-03-02", "invest:B", "investment", "brokerage", 10.0),
+                 self.snap("2026-03-03", "invest:B", "investment", "brokerage", 10.0)]
+        imp = [{"srcs": ["invest:K"], "points": [{"date": "2026-02-28", "balance": 95.0}, {"date": "2026-03-01", "balance": 100.0}]}]
+        man = [{"date": "2026-03-03", "key": "art", "kind": "illiquid", "balance": 500.0}]
+        full, partial = history.build_all(snaps, [], man, imp)
+        self.assertTrue(all(r["illiquid"] == 0.0 for r in partial))
+        self.assertEqual(full[0]["illiquid"], 500.0)
+
+    def test_no_import_means_no_partial(self):
+        from pipeline import history
+        snaps = [self.snap("2026-03-01", "invest:K", "investment", "401k", 120.0), self.snap("2026-03-02", "invest:K", "investment", "401k", 121.0)]
+        full, partial = history.build_all(snaps, [])
+        self.assertEqual(len(full), 2)
+        self.assertEqual(partial, [])

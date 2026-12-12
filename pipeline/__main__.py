@@ -3,6 +3,7 @@
   setup [--from-env FILE]  store your Plaid client id and secret in the macOS Keychain (prompts, or reads a .env file)
   refresh            sync from Plaid, recategorize, export the bundle
   export             rebuild the bundle from what is already on disk
+  recategorize [--backfill|--deposits]  reapply rules.csv; --backfill re-reads Plaid's categories once; --deposits adds past incoming money
   ingest FILE        add transactions from a finance bundle (.json) to the ledger
   serve [--port N] [--open]  run the local service and open the app (http://127.0.0.1:8765)
   install-schedule   write the 06:00/13:00/20:00 LaunchAgent file (does not load it)
@@ -79,6 +80,21 @@ def main(argv):
         return 0 if all(have.values()) else 1
     if cmd == "refresh":
         return cmd_refresh()
+    if cmd == "recategorize":
+        from . import sync
+        from .categorize import apply as categorize_rows
+        from .ledger import Ledger
+        with store.lock(wait=True):
+            if "--deposits" in argv:
+                print(sync.backfill_deposits())
+            elif "--backfill" in argv:
+                print(sync.backfill_bank_categories())
+            else:
+                lg = Ledger.load()
+                print({"recategorized": categorize_rows(lg.rows)})
+                lg.save()
+            export.write()
+        return 0
     if cmd == "export":
         export.write()
         return 0

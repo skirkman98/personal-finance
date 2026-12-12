@@ -2,27 +2,23 @@
 import json
 import os
 from datetime import date, datetime
-from statistics import median
 
-from . import accounts as acc, store
+from . import accounts as acc, history as hist_mod, store
 
 KINDS = ("cash", "investment", "retirement", "illiquid", "credit", "loan")
 
 
-def build_history(history):
-    """Daily totals by kind from balance snapshots. Early days with fewer linked accounts than usual are dropped so the
-    chart does not open on a fake step. Typed-in accounts are not tracked over time."""
-    by_date = {}
-    for r in history:
-        kind = acc.KIND.get(acc.bucket_for(r["type"], r["subtype"]), "investment")
-        day = by_date.setdefault(r["date"], dict({"n": 0}, **{k: 0.0 for k in KINDS}))
-        day["n"] += 1
-        day[kind] += abs(r["current"] or 0.0)
-    if not by_date:
-        return []
-    usual = median(d["n"] for d in by_date.values())
-    return [dict({"date": d}, **{k: round(v, 2) for k, v in row.items() if k != "n"})
-            for d, row in sorted(by_date.items()) if row["n"] >= 0.9 * usual]
+def snapshot_manual(today=None):
+    """Record today's typed-in balances so the net worth line can include them. One entry per account per day; between
+    edits the last typed balance carries forward."""
+    today = today or date.today().isoformat()
+    p = store.path("balances", "manual_history.json")
+    hist = [h for h in (store.read_json(p, []) or []) if h["date"] != today]
+    for m in store.read_json(store.path("manual.json"), []) or []:
+        hist.append({"date": today, "key": m.get("id") or acc.slug(m["name"] + "-" + m["institution"]),
+                     "kind": m.get("kind", "investment"), "balance": round(float(m["balance"]), 2)})
+    store.write_json(p, hist)
+    return hist
 
 
 def build():
@@ -34,6 +30,7 @@ def build():
         raise RuntimeError("No accounts yet. Import a bank file or connect a bank first.")
     latest = max((r["date"] for r in history), default=date.today().isoformat())
 
+    terms = cfg.get("card_terms") or {}  # typed-in APR and limit for cards Plaid does not report them for; Plaid wins when it has one
     accounts, id_by_src = [], {}
     for r in (r for r in history if r["date"] == latest):
         aid = acc.slug(r["src"].split(":", 1)[1] + "-" + r["institution"])
@@ -41,8 +38,9 @@ def build():
         a = {"id": aid, "name": names.get(r["src"], r["src"].split(":", 1)[1]),
              "institution": inst_names.get(r["institution"], r["institution"]), "kind": kind,
              "balance": round(abs(r["current"] or 0.0), 2), "as_of": latest}
-        if kind == "credit" and r.get("limit"):
-            a["limit"] = round(r["limit"], 2)
+        limit = r.get("limit") or (terms.get(r["src"]) or {}).get("limit")
+        if kind == "credit" and limit:
+            a["limit"] = round(limit, 2)
         accounts.append(a)
         id_by_src[r["src"]] = aid
 
@@ -55,7 +53,8 @@ def build():
 
     txns, unmapped = [], set()
     from .ledger import Ledger
-    for t in Ledger.load().active():  # rows covered by another source are excluded, never deleted
+    ledger_rows = Ledger.load().active()
+    for t in ledger_rows:  # rows covered by another source are excluded, never deleted
         aid = id_by_src.get(t["account"])
         if not aid:
             unmapped.add(t["account"])
@@ -76,13 +75,29 @@ def build():
             "account": aid, "apr": apr, "min_payment": l.get("minimum_payment"), "next_due": l.get("next_due_date"),
             "statement_balance": l.get("last_statement_balance"), "is_overdue": l.get("is_overdue")}.items() if v is not None})
 
+    have = {l["account"]: l for l in liabilities}
+    for src, t in terms.items():
+        aid = id_by_src.get(src)
+        if aid and t.get("apr") is not None:
+            l = have.get(aid)
+            if l is None:
+                l = have[aid] = {"account": aid}
+                liabilities.append(l)
+            l.setdefault("apr", t["apr"])
+
+    imported = (store.read_json(store.path("balances", "imported_balances.json"), {}) or {}).get("series", [])
+    full_hist, partial_hist = hist_mod.build_all(history, ledger_rows, store.read_json(store.path("balances", "manual_history.json"), []) or [], imported)
+
     bundle = {"format": "finance-bundle", "version": 1, "generated_at": date.today().isoformat(),
               "generated_at_ts": datetime.now().isoformat(timespec="seconds"),
-              "accounts": accounts, "transactions": txns, "liabilities": liabilities, "history": build_history(history)}
+              "accounts": accounts, "transactions": txns, "liabilities": liabilities, "history": full_hist}
+    if partial_hist:
+        bundle["history_partial"] = partial_hist
     return bundle, sorted(unmapped)
 
 
 def write(log=print):
+    snapshot_manual()
     bundle, unmapped = build()
     out = store.path("exports", "finance-bundle.json")
     store.write_json(out, bundle)

@@ -1,6 +1,6 @@
 """The per-household transaction ledger.
 
-Row: {date, account (src), merchant, amount, category, source ("plaid"|"csv"|"bundle"), pid?, item?, bank_category?, tag?,
+Row: {date, account (src), merchant, amount, category, source ("plaid"|"csv"|"bundle"), pid?, item?, bank_category?, tag?, pin?,
       annotation?, superseded_by?}
 amount: positive = money out (spending), negative = money in. Plaid and the bundle schema agree on this.
 
@@ -136,7 +136,7 @@ class Ledger:
                 old = self.rows[i]
                 new = self.plaid_row(t, account_src(accounts, t["account_id"]), item or old.get("item"))
                 new["category"] = old.get("category", "Other")
-                for keep in ("tag", "annotation"):  # the user's own marks survive a Plaid update of the row
+                for keep in ("tag", "annotation", "pin"):  # the user's own marks survive a Plaid update of the row
                     if old.get(keep):
                         new[keep] = old[keep]
                 self.rows[i] = new

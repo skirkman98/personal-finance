@@ -52,6 +52,64 @@ def sync_transactions(creds, ledger, include_deposits, log, errors):
     return totals
 
 
+def backfill_bank_categories(log=print):
+    """One-time: older Plaid rows were stored without Plaid's own category. Re-read each Item's history from the start and fill
+    bank_category on rows that lack it. Adds and removes nothing, and leaves every saved cursor alone."""
+    creds = plaid_api.credentials()
+    ledger = Ledger.load()
+    filled = 0
+    for fp, item in store.institutions():
+        if item.get("kind") == "brokerage":
+            continue
+        cursor = None
+        while True:
+            payload = {"access_token": item["access_token"], "count": 500}
+            if cursor:
+                payload["cursor"] = cursor
+            r = plaid_api.call("/transactions/sync", payload, creds)
+            for t in r["added"] + r["modified"]:
+                i = ledger.by_pid.get(t["transaction_id"])
+                pfc = t.get("personal_finance_category")
+                if i is not None and pfc and not ledger.rows[i].get("bank_category"):
+                    ledger.rows[i]["bank_category"] = pfc
+                    filled += 1
+            cursor = r["next_cursor"]
+            if not r["has_more"]:
+                break
+        log("%s: %d rows filled so far" % (item["institution_name"], filled))
+    changed = categorize_rows(ledger.rows)
+    ledger.save()
+    log("bank_category filled on %d rows, %d recategorized" % (filled, changed))
+    return {"filled": filled, "recategorized": changed}
+
+
+def backfill_deposits(log=print):
+    """One-time, after turning include_deposits on: money that came in before that is read again from the start of each
+    Item's history and added. Existing rows are skipped by transaction id and every saved cursor is left alone."""
+    creds = plaid_api.credentials()
+    ledger = Ledger.load()
+    added_total = 0
+    for fp, item in store.institutions():
+        if item.get("kind") == "brokerage":
+            continue
+        added, cursor = [], None
+        while True:
+            payload = {"access_token": item["access_token"], "count": 500}
+            if cursor:
+                payload["cursor"] = cursor
+            r = plaid_api.call("/transactions/sync", payload, creds)
+            added += r["added"] + r["modified"]
+            cursor = r["next_cursor"]
+            if not r["has_more"]:
+                break
+        n = ledger.apply_plaid(added, [], [], item["accounts"], True, item.get("item_id"))
+        added_total += n["added"]
+        log("%s: %d deposits added" % (item["institution_name"], n["added"]))
+    categorize_rows(ledger.rows)
+    ledger.save()
+    return {"added": added_total}
+
+
 def sync_balances(creds, log, errors):
     p = store.path("balances", "history.json")
     history = store.read_json(p, [])
