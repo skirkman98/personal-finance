@@ -162,8 +162,11 @@ eq('two identical purchases in one file both kept',dup.added,2);
 })();
 
 (function(){
-  var tx=[{date:'2026-01-05',account:'a',merchant:'A',amount:100,category:'Groceries'},{date:'2026-03-09',account:'a',merchant:'B',amount:40,category:'Groceries'},{date:'2026-02-03',account:'a',merchant:'C',amount:10,category:'Transit'}];
-  eq('single category by month keeps empty months',Core.monthlyForCategory(tx,'Groceries').map(function(d){return d.month+':'+d.total;}),['2026-01:100','2026-02:0','2026-03:40']);
+  var tx=[{date:'2026-01-05',account:'a',merchant:'A',amount:500,category:'Housing & Utilities'},{date:'2026-01-06',account:'a',merchant:'B',amount:300,category:'Dining & Entertainment'},{date:'2026-01-07',account:'a',merchant:'C',amount:100,category:'Groceries'},
+          {date:'2026-02-03',account:'a',merchant:'D',amount:10,category:'Transit'},{date:'2026-02-04',account:'a',merchant:'E',amount:700,category:'Travel'},{date:'2026-02-05',account:'a',merchant:'F',amount:5,category:'Gifts'}];
+  var mc=Core.monthlyByCategory(tx,1,['Groceries','Transit','Health & Personal Care']);
+  eq('pinned categories are broken out even when small; absent ones are skipped',mc.cats,['Travel','Groceries','Transit','All other']);
+  eq('everything else lands in All other',[mc.data[0].parts['All other'],mc.data[1].parts['All other'],mc.data[1].parts.Transit],[800,5,10]);
 })();
 
 // real bundle (optional, read locally; prints totals only)

@@ -47,7 +47,7 @@
 --s1:#0B5CAD;
 --s2:#B23B00;
 --s3:#007A5A;
---s4:#6B3FB5;
+--s4:#6B3FB5;--s5:#8A6D00;--s6:#C2185B;--s7:#00838F;
 --onS:#fff;
 --onS4:#fff;
 --font:-apple-system,"SF Pro Text",system-ui,"Segoe UI",sans-serif;color-scheme:light dark}
@@ -94,7 +94,7 @@
 --s1:#5AA9FF;
 --s2:#FF8A50;
 --s3:#3DDC97;
---s4:#B79CFF;
+--s4:#B79CFF;--s5:#E6C84A;--s6:#FF7BAC;--s7:#4DD0E1;
 --onS:#000;
 --onS4:#000;color-scheme:dark}}
 :root[data-theme="light"]{color-scheme:light}
@@ -141,7 +141,7 @@
 --s1:#5AA9FF;
 --s2:#FF8A50;
 --s3:#3DDC97;
---s4:#B79CFF;
+--s4:#B79CFF;--s5:#E6C84A;--s6:#FF7BAC;--s7:#4DD0E1;
 --onS:#000;
 --onS4:#000;color-scheme:dark}
 @media print{:root:root:root{--bg:#fff;
@@ -187,7 +187,7 @@
 --s1:#0B5CAD;
 --s2:#B23B00;
 --s3:#007A5A;
---s4:#6B3FB5;
+--s4:#6B3FB5;--s5:#8A6D00;--s6:#C2185B;--s7:#00838F;
 --onS:#fff;
 --onS4:#fff;color-scheme:light}}
 /* names the finance screens use, mapped onto the tokens above */

@@ -65,7 +65,7 @@ RULES = [
     ("kAmber", "bg", 1.5, "amber badge is a fill with its own dark text, not text on the page"),
 ]
 # chart lines must stand out from the page (graphics need 3:1)
-LINES = ["l0", "l1", "l2", "l3", "l4", "l5", "l6", "s1", "s2", "s3", "s4", "kTeal", "kSlate", "kBrown", "kOlive", "kWine", "kBlue", "kPurple", "kVerm"]
+LINES = ["l0", "l1", "l2", "l3", "l4", "l5", "l6", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "kTeal", "kSlate", "kBrown", "kOlive", "kWine", "kBlue", "kPurple", "kVerm"]
 # income streams (retirement) must differ from each other, and from the account-type colors on the same screen
 STREAMS = ["kBlue", "kPurple", "kAmber", "kPink", "kVerm"]
 ACCOUNT_TYPES = ["kTeal", "kSlate", "kBrown", "kOlive", "kWine", "kGray"]
@@ -90,10 +90,10 @@ class Contrast(unittest.TestCase):
             both = [tok[n] for n in STREAMS + ACCOUNT_TYPES]
             self.assertEqual(len(set(both)), len(both), "%s: income-stream and account-type colors overlap" % mode)
 
-    def test_the_four_chart_colors_are_distinct_from_each_other(self):
+    def test_the_seven_chart_colors_are_distinct_from_each_other(self):
         for mode, tok in tokens().items():
-            cols = [tok[n] for n in ("s1", "s2", "s3", "s4")]
-            self.assertEqual(len(set(cols)), 4, mode)
+            cols = [tok[n] for n in ("s1", "s2", "s3", "s4", "s5", "s6", "s7")]
+            self.assertEqual(len(set(cols)), 7, mode)
 
     def test_choosing_dark_gives_exactly_the_colors_dark_system_mode_does(self):
         b = blocks()
