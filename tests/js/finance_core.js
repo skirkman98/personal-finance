@@ -161,6 +161,11 @@ eq('two identical purchases in one file both kept',dup.added,2);
   eq('bundle income is cleaned',v.ok&&v.bundle.income.paychecks.length+'|'+v.bundle.income.paychecks[0].items[0].kind+'|'+Object.keys(v.bundle.income.sources[0].gross_overrides).length,'1|other|1');
 })();
 
+(function(){
+  var tx=[{date:'2026-01-05',account:'a',merchant:'A',amount:100,category:'Groceries'},{date:'2026-03-09',account:'a',merchant:'B',amount:40,category:'Groceries'},{date:'2026-02-03',account:'a',merchant:'C',amount:10,category:'Transit'}];
+  eq('single category by month keeps empty months',Core.monthlyForCategory(tx,'Groceries').map(function(d){return d.month+':'+d.total;}),['2026-01:100','2026-02:0','2026-03:40']);
+})();
+
 // real bundle (optional, read locally; prints totals only)
 if(real){
   var rv=Core.validateBundle(JSON.parse(read(real)));
