@@ -4,7 +4,11 @@ A real snapshot is used as is. Days without one are filled, and marked estimated
   - bank and card accounts: walk the ledger from the nearest snapshot (balance moves by that day's transactions)
   - investment and retirement accounts: straight line between the two neighbouring snapshots
   - before an account's first snapshot: an imported balance series (statements or a balance-change export), if one covers it
+Cards and loans do not hold the full stretch back: before their own first data, a full row leaves their balance out and is
+marked debts_partial.
 Typed-in (manual) accounts hold their last typed balance, and the first one is held backward.
+A typed-in account can also carry a dated series (typed_series: key, kind, points). Its value is the last point on or before
+the day (zero before the first point), it counts in the earlier stretch too, and typed balances take over from their first day.
 
 build_all() returns (full, partial). `full` starts on the first day EVERY account has data, so it never opens on a fake step.
 `partial` is the earlier stretch where some accounts have no data: each row sums only what is known and lists the kinds that are
@@ -14,6 +18,7 @@ from datetime import date, timedelta
 from . import accounts as acc
 
 KINDS = ("cash", "investment", "retirement", "illiquid", "credit", "loan")
+DEBT_KINDS = ("credit", "loan")
 
 
 def _d(s):
@@ -40,7 +45,7 @@ def _interp(points, day):
     return lo[1] + (hi[1] - lo[1]) * f
 
 
-def build_all(snapshots, ledger_rows, manual_history=(), imported=()):
+def build_all(snapshots, ledger_rows, manual_history=(), imported=(), typed_series=()):
     by_src = {}
     for r in snapshots:
         by_src.setdefault(r["src"], {})[r["date"]] = r  # last row per day wins
@@ -76,7 +81,8 @@ def build_all(snapshots, ledger_rows, manual_history=(), imported=()):
         if g:
             p["avail"] = min(p["avail"], g["points"][0][0])
     avail_all = [p["avail"] for p in plan.values()]
-    full_start, first_any = _d(max(avail_all)), _d(min(avail_all))
+    asset_avail = [p["avail"] for p in plan.values() if p["kind"] not in DEBT_KINDS] or avail_all
+    full_start, first_any = _d(max(asset_avail)), _d(min(avail_all))   # cards and loans that start later do not hold the full stretch back
     end_d = _d(max(max(p["days"]) for p in plan.values()))
     if full_start > end_d:
         return [], []
@@ -94,6 +100,12 @@ def build_all(snapshots, ledger_rows, manual_history=(), imported=()):
             running += move.get((first_any + timedelta(days=i)).isoformat(), 0.0)
             series.append(running)
         cum[src] = lambda day, s=series: s[(_d(day) - first_any).days + 400]
+
+    series = {}
+    for t in typed_series or ():
+        pts = sorted((p["date"], float(p["balance"])) for p in t.get("points", []))
+        if t.get("key") and pts:
+            series[t["key"]] = {"kind": t.get("kind") if t.get("kind") in KINDS else "investment", "points": pts}
 
     manual = {}
     for m in manual_history:
@@ -124,7 +136,7 @@ def build_all(snapshots, ledger_rows, manual_history=(), imported=()):
     full, partial = [], []
     for i in range(span):
         day = (first_any + timedelta(days=i)).isoformat()
-        row, est, missing = {k: 0.0 for k in KINDS}, False, set()
+        row, est, missing, debt_gap = {k: 0.0 for k in KINDS}, False, set(), False
         done = set()
         for g in groups:
             if day < g["real_from"]:  # before every account in the group has a real snapshot: use the imported series
@@ -138,29 +150,49 @@ def build_all(snapshots, ledger_rows, manual_history=(), imported=()):
         for src, p in plan.items():
             if src in done:
                 continue
+            late_debt = p["kind"] in DEBT_KINDS and _d(day) >= full_start   # a card with no history yet: its balance is left out, and the row says so
             if day < p["avail"]:
-                missing.add(p["kind"])
+                if late_debt:
+                    debt_gap = True
+                else:
+                    missing.add(p["kind"])
                 continue
             v, e = value(src, day)
             if v is None:
-                missing.add(p["kind"])
+                if late_debt:
+                    debt_gap = True
+                else:
+                    missing.add(p["kind"])
                 continue
             est = est or e
             row[p["kind"]] += abs(v)
-        for snaps in (manual.values() if _d(day) >= full_start else ()):  # typed balances are not guessed into the partial stretch
+        for key, snaps in manual.items():
+            ser = series.get(key)
+            if _d(day) < full_start and not ser:  # typed balances are not guessed into the partial stretch
+                continue
             cur = None
             for m in snaps:
                 if m["date"] <= day:
                     cur = m
+            if cur is None and ser:  # before the first typed balance: the dated series, zero before its first point
+                v = 0.0
+                for d, b in ser["points"]:
+                    if d <= day:
+                        v = b
+                row[ser["kind"]] += abs(v)
+                continue
             cur = cur or snaps[0]
             row[cur["kind"] if cur["kind"] in KINDS else "investment"] += abs(cur["balance"])
         rec = dict({"date": day}, **{k: round(v, 2) for k, v in row.items()})
         if _d(day) >= full_start and not missing:
             if est:
                 rec["estimated"] = True
+            if debt_gap:
+                rec["debts_partial"] = True
             full.append(rec)
         elif _d(day) < full_start:
             all_kinds = {p["kind"] for p in plan.values()}
+            all_kinds |= {series[k]["kind"] for k in manual if k in series}  # a dated series is complete on every day
             rec["known"] = sorted(k for k in all_kinds if k not in missing)
             rec["estimated"] = True
             if rec["known"]:
@@ -168,5 +200,5 @@ def build_all(snapshots, ledger_rows, manual_history=(), imported=()):
     return full, partial
 
 
-def build(snapshots, ledger_rows, manual_history=(), imported=()):
-    return build_all(snapshots, ledger_rows, manual_history, imported)[0]
+def build(snapshots, ledger_rows, manual_history=(), imported=(), typed_series=()):
+    return build_all(snapshots, ledger_rows, manual_history, imported, typed_series)[0]

@@ -148,13 +148,19 @@ def build():
                 group["until"] = start
             imported = imported + [group]
     typed_hist = [h for h in typed_hist if h["key"] not in merged]
-    full_hist, partial_hist = hist_mod.build_all(history, ledger_rows, typed_hist, imported)
+    typed_series = [t for t in (store.read_json(store.path("balances", "typed_series.json"), []) or []) if t.get("key") not in merged]
+    full_hist, partial_hist = hist_mod.build_all(history, ledger_rows, typed_hist, imported, typed_series)
 
     bundle = {"format": "finance-bundle", "version": 1, "generated_at": date.today().isoformat(),
               "generated_at_ts": datetime.now().isoformat(timespec="seconds"),
               "accounts": accounts, "transactions": txns, "liabilities": liabilities, "history": full_hist}
     if partial_hist:
         bundle["history_partial"] = partial_hist
+    gap_rows = [r for r in full_hist if r.get("debts_partial")]
+    if gap_rows:   # the first day card and loan balances are counted in the net worth history
+        bundle["debts_from"] = next((r["date"] for r in full_hist if r["date"] > gap_rows[-1]["date"]), None) or gap_rows[-1]["date"]
+        for r in gap_rows:
+            r.pop("debts_partial", None)
     inc = _income_block(cfg.get("income"))
     if inc:
         bundle["income"] = inc
